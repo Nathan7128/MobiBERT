@@ -1,3 +1,10 @@
+# Geolife dataset
+Geolife_Trajectories/
+geolife_dataset.csv
+
+# Virtual environment
+env_nathan/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
