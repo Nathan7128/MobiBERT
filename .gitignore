@@ -1,6 +1,7 @@
 # Geolife dataset
-Geolife_Trajectories/
-geolife_dataset.csv
+geolife_analysis_V1/Geolife_Trajectories/
+geolife_analysis_V1/geolife_dataset.csv
+data_mobideel/data_store
 
 # Virtual environment
 env_nathan/
