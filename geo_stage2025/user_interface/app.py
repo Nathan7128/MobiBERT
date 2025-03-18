@@ -5,55 +5,72 @@
 import gradio as gr
 import pandas as pd
 from datetime import datetime
+
 import sys
 import os
+sys.path.append(os.path.abspath(os.getcwd()))
 
-# Add the root directory of the project to the Python path
-current_dir = os.path.dirname(os.path.abspath(__file__))
-root_dir = os.path.abspath(os.path.join(current_dir, '..'))
-sys.path.append(root_dir)
+from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader
+from geo_stage2025.data.datasets.dataset import Dataset
 
-from data.datasets.dataloaders import GeolifeDataLoader
-from data.datasets.dataset import Dataset
-from data.preprocessors.filterers import Filterer, TemporalIntervalFilter, UserIdsFilter
-
-
-# Dictionary that contains DataFrame filters
-dict_filters = {}
 
 
 # Importing data
 geolife_dataset = Dataset(name='geolife', dataloader=GeolifeDataLoader())
 geolife_df = geolife_dataset.get_dataframe()
+geolife_df = geolife_df
 
 
-# Event functions
+
+# List of all (unique) user ids
+unique_user_ids = geolife_df.uid.unique().tolist()
+
+
+
+# Event listener functions
+def data_filterer(min_date : str, max_date : str, user_ids_list : list[str]) :
+    min_date_dt = datetime.strptime(min_date, "%Y-%m-%d %H:%M:%S")
+    max_date_dt = datetime.strptime(max_date, "%Y-%m-%d %H:%M:%S")
+
+    min_timestamp = min_date_dt.timestamp()
+    max_timestamp = max_date_dt.timestamp()
+
+    data = geolife_df[(geolife_df.uid.isin(user_ids_list)) & (geolife_df.ts >= min_timestamp) & (geolife_df.ts <= max_timestamp)]
+
+    if len(data) == 0 :
+        return gr.DataFrame(visible = False)
+    else :
+        return gr.DataFrame(data, visible = True)
+
+
+def select_all_user_ids() :
+    return unique_user_ids
+
 
 
 # Block implementation
 with gr.Blocks() as demo :
-    # Event functions
-
-
-    # Components
-    with gr.Row() :
+    with gr.Row():
         # Choice of minimum and maximum date
-        with gr.Column() :
+        with gr.Column():
             min_date_data = str(datetime.fromtimestamp(geolife_df.ts.min()))
             min_date_choice = gr.DateTime(label = "Select minimum date", value = min_date_data, type = "string", interactive = True)
 
             max_date_data = str(datetime.fromtimestamp(geolife_df.ts.max()))
             max_date_choice = gr.DateTime(label = "Select maximum date", value = max_date_data, type = "string", interactive = True)
 
+        # Choice of user id
+        with gr.Column():
+            user_ids_choice = gr.Dropdown(label = "Select user ids", choices = unique_user_ids, multiselect = True)
+            all_user_ids_choice = gr.Button(value = "Select all user ids")
+    
+    filtered_data = gr.DataFrame(visible = False)
 
-            # Choice of user Ids
-        with gr.Column() :
-            user_Ids_choice = gr.Dropdown(label = "Select user Ids", choices = geolife_df.uid.unique().tolist(), multiselect = True)
-            all_user_Ids_choice = gr.Button(value = "Select all user Ids")
-
-        
+    gr.on(triggers = [min_date_choice.change, max_date_choice.change, user_ids_choice.change], fn = data_filterer,
+          inputs = [min_date_choice, max_date_choice, user_ids_choice], outputs = [filtered_data])
+    
+    all_user_ids_choice.click(fn = select_all_user_ids, outputs = user_ids_choice)
 
 
 
-# Launch of the application
 demo.launch()
