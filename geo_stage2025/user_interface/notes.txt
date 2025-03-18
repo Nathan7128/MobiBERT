@@ -1,0 +1,5 @@
+Ajouter selection dataset
+
+Utilisé filtres mobideel
+
+Mise a jour dynamique des composants en fonction de l'état du dataset
