@@ -1,76 +1,40 @@
-# Docs Gradio : https://www.gradio.app/docs/gradio/interface
-# Gradio quickstart : https://www.gradio.app/guides/quickstart
+"""
+This module contains all the functions that are used in the User Interface program "UI.py"
+"""
 
-# Importing libraries
-import gradio as gr
+
+#----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
+
 import pandas as pd
 from datetime import datetime
 
-import sys
-import os
+# Adding the packages of our library
+import os, sys
 sys.path.append(os.path.abspath(os.getcwd()))
-
-from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader
+from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
 from geo_stage2025.data.datasets.dataset import Dataset
 
 
 
-# Importing data
-geolife_dataset = Dataset(name='geolife', dataloader=GeolifeDataLoader())
-geolife_df = geolife_dataset.get_dataframe()
-geolife_df = geolife_df
+#--------------------------------------------------- Implementation of functions -------------------------------------------------------------------------------------------------------------------
 
+def import_tdrive_df() -> pd.DataFrame :
+    tdrive_dataset = Dataset(name='tdrive', dataloader=TDriveDataLoader())
+    tdrive_df = tdrive_dataset.get_dataframe()
 
+    return tdrive_df
 
-# List of all (unique) user ids
-unique_user_ids = geolife_df.uid.unique().tolist()
-
-
-
-# Event listener functions
-def data_filterer(min_date : str, max_date : str, user_ids_list : list[str]) :
-    min_date_dt = datetime.strptime(min_date, "%Y-%m-%d %H:%M:%S")
-    max_date_dt = datetime.strptime(max_date, "%Y-%m-%d %H:%M:%S")
-
-    min_timestamp = min_date_dt.timestamp()
-    max_timestamp = max_date_dt.timestamp()
-
-    data = geolife_df[(geolife_df.uid.isin(user_ids_list)) & (geolife_df.ts >= min_timestamp) & (geolife_df.ts <= max_timestamp)]
-
-    if len(data) == 0 :
-        return gr.DataFrame(visible = False)
-    else :
-        return gr.DataFrame(data, visible = True)
-
-
-def select_all_user_ids() :
-    return unique_user_ids
-
-
-
-# Block implementation
-with gr.Blocks() as demo :
-    with gr.Row():
-        # Choice of minimum and maximum date
-        with gr.Column():
-            min_date_data = str(datetime.fromtimestamp(geolife_df.ts.min()))
-            min_date_choice = gr.DateTime(label = "Select minimum date", value = min_date_data, type = "string", interactive = True)
-
-            max_date_data = str(datetime.fromtimestamp(geolife_df.ts.max()))
-            max_date_choice = gr.DateTime(label = "Select maximum date", value = max_date_data, type = "string", interactive = True)
-
-        # Choice of user id
-        with gr.Column():
-            user_ids_choice = gr.Dropdown(label = "Select user ids", choices = unique_user_ids, multiselect = True)
-            all_user_ids_choice = gr.Button(value = "Select all user ids")
+def import_geolife_df() -> pd.DataFrame :
+    geolife_dataset = Dataset(name='geolife', dataloader=GeolifeDataLoader())
+    geolife_df = geolife_dataset.get_dataframe()
     
-    filtered_data = gr.DataFrame(visible = False)
+    return geolife_df
 
-    gr.on(triggers = [min_date_choice.change, max_date_choice.change, user_ids_choice.change], fn = data_filterer,
-          inputs = [min_date_choice, max_date_choice, user_ids_choice], outputs = [filtered_data])
-    
-    all_user_ids_choice.click(fn = select_all_user_ids, outputs = user_ids_choice)
+def timestamp_to_str(timestamp : float) -> str :
+    to_datetime = datetime.fromtimestamp(timestamp)
+    to_str = to_datetime.strftime("%Y-%m-%d %H:%M:%S")
+    return to_str
 
-
-
-demo.launch()
+def str_to_timestamp(date_str : str) -> float :
+    to_datetime = datetime.strptime(date_str, "%Y-%m-%d %H:%M:%S")
+    return to_datetime.timestamp()

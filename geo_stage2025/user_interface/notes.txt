@@ -3,3 +3,5 @@ Ajouter selection dataset
 Utilisé filtres mobideel
 
 Mise a jour dynamique des composants en fonction de l'état du dataset
+
+Utilisé une sidebar pour les filtres et créer un composant pour l'année, le mois, le jour, l'heure, la minute et la seconde
