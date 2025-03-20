@@ -1,76 +1,93 @@
-# Docs Gradio : https://www.gradio.app/docs/gradio/interface
-# Gradio quickstart : https://www.gradio.app/guides/quickstart
+#----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
-# Importing libraries
 import gradio as gr
 import pandas as pd
 from datetime import datetime
 
-import sys
-import os
-sys.path.append(os.path.abspath(os.getcwd()))
-
-from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader
-from geo_stage2025.data.datasets.dataset import Dataset
+# Importing functions from the "app.py" module
+from app import *
 
 
 
-# Importing data
-geolife_dataset = Dataset(name='geolife', dataloader=GeolifeDataLoader())
-geolife_df = geolife_dataset.get_dataframe()
-geolife_df = geolife_df
+#--------------------------------------------- Importing data into Pandas Dataframes -------------------------------------------------------------------------------------------------------------------
+
+# T-Drive dataset
+tdrive_df = import_tdrive_df()
+
+# Geolife dataset
+geolife_df = import_geolife_df()
+
+datasets_dictionnary = {"T-Drive" : tdrive_df, "Geolife" : geolife_df}
 
 
 
-# List of all (unique) user ids
-unique_user_ids = geolife_df.uid.unique().tolist()
+#------------------------------------------------- User Interface implementation -------------------------------------------------------------------------------------------------------------------
 
-
-
-# Event listener functions
-def data_filterer(min_date : str, max_date : str, user_ids_list : list[str]) :
-    min_date_dt = datetime.strptime(min_date, "%Y-%m-%d %H:%M:%S")
-    max_date_dt = datetime.strptime(max_date, "%Y-%m-%d %H:%M:%S")
-
-    min_timestamp = min_date_dt.timestamp()
-    max_timestamp = max_date_dt.timestamp()
-
-    data = geolife_df[(geolife_df.uid.isin(user_ids_list)) & (geolife_df.ts >= min_timestamp) & (geolife_df.ts <= max_timestamp)]
-
-    if len(data) == 0 :
-        return gr.DataFrame(visible = False)
-    else :
-        return gr.DataFrame(data, visible = True)
-
-
-def select_all_user_ids() :
-    return unique_user_ids
-
-
-
-# Block implementation
 with gr.Blocks() as demo :
-    with gr.Row():
-        # Choice of minimum and maximum date
-        with gr.Column():
-            min_date_data = str(datetime.fromtimestamp(geolife_df.ts.min()))
-            min_date_choice = gr.DateTime(label = "Select minimum date", value = min_date_data, type = "string", interactive = True)
+    initial_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
+    filtered_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
 
-            max_date_data = str(datetime.fromtimestamp(geolife_df.ts.max()))
-            max_date_choice = gr.DateTime(label = "Select maximum date", value = max_date_data, type = "string", interactive = True)
 
-        # Choice of user id
-        with gr.Column():
-            user_ids_choice = gr.Dropdown(label = "Select user ids", choices = unique_user_ids, multiselect = True)
-            all_user_ids_choice = gr.Button(value = "Select all user ids")
+    with gr.Sidebar() :
+        gr.Markdown(value = "<div style='text-align: center; font-size: 20px;'>Filters</div>")
+
+        dataset_type = gr.Radio(choices = datasets_dictionnary.keys(), label = "Dataset")
+
+        user_ids_list = gr.Dropdown(visible = False, multiselect = True)
+
+        min_date = gr.DateTime(visible = False, type = "string", label = "From")
+
+        max_date = gr.DateTime(visible = False, type = "string", label = "To")
+
+
+    trajectories_map = gr.Plot(visible = False)
+
+
+
+    @dataset_type.change(inputs = dataset_type, outputs = [initial_data, user_ids_list, min_date, max_date])
+    def switch_data_type(dataset_type) :
+        dataframe = tdrive_df if dataset_type == "T-Drive" else geolife_df
+
+        unique_user_ids_list = dataframe.uid.unique().tolist()
+
+        return (dataframe, gr.Dropdown(choices = unique_user_ids_list, value = [], visible = True, interactive = True),
+                timestamp_to_str(dataframe.ts.min()), timestamp_to_str(dataframe.ts.max()))
     
-    filtered_data = gr.DataFrame(visible = False)
 
-    gr.on(triggers = [min_date_choice.change, max_date_choice.change, user_ids_choice.change], fn = data_filterer,
-          inputs = [min_date_choice, max_date_choice, user_ids_choice], outputs = [filtered_data])
+    @user_ids_list.change(inputs = [initial_data, user_ids_list, min_date, max_date], outputs = [filtered_data, min_date, max_date])
+    def filter_user_ids(initial_data, user_ids, min_date, max_date) :
+        new_dataframe = initial_data[initial_data.uid.isin(user_ids)]
+
+        new_min_date = timestamp_to_str(update_min_date(new_dataframe, str_to_timestamp(min_date)))
+        new_max_date = timestamp_to_str(update_max_date(new_dataframe, str_to_timestamp(max_date)))
+
+        visibility_dates = len(new_dataframe) > 0
+
+        return (new_dataframe, gr.DateTime(visible = visibility_dates, value = new_min_date, type = "string"),
+                gr.DateTime(visible = visibility_dates, value = new_max_date, type = "string"))
     
-    all_user_ids_choice.click(fn = select_all_user_ids, outputs = user_ids_choice)
 
+    @gr.on(triggers = [min_date.change, max_date.change], inputs = [filtered_data, min_date, max_date],
+           outputs = [filtered_data, min_date, max_date])
+    def filter_date(filtered_data, min_date, max_date) :
+        new_min_date = update_min_date(filtered_data, str_to_timestamp(min_date))
+        new_max_date = update_max_date(filtered_data, str_to_timestamp(max_date))
 
+        filtered_data = filtered_data[(filtered_data.ts >= (new_min_date)) & (filtered_data.ts <= (new_max_date))]
 
+        new_max_date = max(new_min_date, new_max_date)
+        new_min_date = timestamp_to_str(new_min_date)
+        new_max_date = timestamp_to_str(new_max_date)
+
+        return (filtered_data, gr.update(value = new_min_date), gr.update(value = new_max_date))
+    
+
+    @filtered_data.change(inputs = [filtered_data], outputs = trajectories_map)
+    def display_map(filtered_data) :
+        map_visibility = len(filtered_data) > 0
+        map_figure = create_map(filtered_data)
+
+        return gr.update(visible = map_visibility, value = map_figure)
+
+    
 demo.launch()
