@@ -7,6 +7,9 @@ from datetime import datetime
 # Importing functions from the "app.py" module
 from app import *
 
+# Importing filters from "filterers.py" module
+from geo_stage2025.data.preprocessors.filterers import UserIdsFilter, TemporalIntervalFilter, MinNbLocationsFilter
+
 
 
 #--------------------------------------------- Importing data into Pandas Dataframes -------------------------------------------------------------------------------------------------------------------
@@ -27,65 +30,67 @@ with gr.Blocks() as demo :
     initial_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
     filtered_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
 
-    min_possible_date = gr.State()
-    max_possible_date = gr.State()
-
-
-    with gr.Sidebar() :
+    with gr.Sidebar(width = 430) :
         gr.Markdown(value = "<div style='text-align: center; font-size: 20px;'>Filters</div>")
 
         dataset_type = gr.Radio(choices = datasets_dictionnary.keys(), label = "Dataset")
 
-        user_ids_list = gr.Dropdown(visible = False, multiselect = True)
+        user_ids_list = gr.Dropdown(visible = False, value = [], multiselect = True,
+                                    label = "Users")
 
         min_date = gr.DateTime(visible = False, type = "string", label = "From")
 
         max_date = gr.DateTime(visible = False, type = "string", label = "To")
 
+        min_nb_locations = gr.Slider(visible = False, value = 0, label = "Minimum number of locations per trajectory",
+                                     show_reset_button = False)
 
     trajectories_map = gr.Plot(visible = False)
 
 
-
-    @dataset_type.change(inputs = dataset_type, outputs = [initial_data, user_ids_list, min_date, max_date])
-    def switch_data_type(dataset_type) :
+    @dataset_type.change(inputs = dataset_type, outputs = [initial_data, user_ids_list])
+    def switch_dataset(dataset_type) :
         dataframe = tdrive_df if dataset_type == "T-Drive" else geolife_df
 
         unique_user_ids_list = dataframe.uid.unique().tolist()
 
-        min_date_data = timestamp_to_str(dataframe.ts.min())
-        max_date_data = timestamp_to_str(dataframe.ts.max())
-
-        return (dataframe, gr.Dropdown(choices = unique_user_ids_list, value = [], visible = True, interactive = True),
-                min_date_data, max_date_data)
+        return (dataframe, gr.update(choices = unique_user_ids_list, visible = True))
     
 
-    @user_ids_list.change(inputs = [initial_data, user_ids_list, min_date, max_date], outputs = [filtered_data, min_date, max_date])
-    def filter_user_ids(initial_data, user_ids, min_date, max_date) :
-        new_dataframe = initial_data[initial_data.uid.isin(user_ids)]
+    @gr.on(triggers = [user_ids_list.change, min_date.change, max_date.change, min_nb_locations.change],
+           inputs = [initial_data, user_ids_list, min_date, max_date, min_nb_locations],
+           outputs = [filtered_data, min_date, max_date, min_nb_locations])
+    def filter_data(initial_data, user_ids_list, min_date, max_date, min_nb_locations) :
+        new_dataframe = UserIdsFilter(user_ids_list).filter(initial_data)
 
-        new_min_date = timestamp_to_str(update_min_date(new_dataframe, str_to_timestamp(min_date)))
-        new_max_date = timestamp_to_str(update_max_date(new_dataframe, str_to_timestamp(max_date)))
 
-        visibility_dates = len(new_dataframe) > 0
+        nb_location_by_tid = new_dataframe.groupby('tid').size()
 
-        return (new_dataframe, gr.DateTime(visible = visibility_dates, value = new_min_date, type = "string"),
-                gr.DateTime(visible = visibility_dates, value = new_max_date, type = "string"))
-    
+        min_nb_locations_by_tid  = nb_location_by_tid.min()
+        max_nb_locations_by_tid  = nb_location_by_tid.max()
 
-    @gr.on(triggers = [min_date.change, max_date.change], inputs = [filtered_data, min_date, max_date],
-           outputs = [filtered_data, min_date, max_date])
-    def filter_date(filtered_data, min_date, max_date) :
-        new_min_date = update_min_date(filtered_data, str_to_timestamp(min_date))
-        new_max_date = update_max_date(filtered_data, str_to_timestamp(max_date))
+        min_nb_locations = min_nb_locations_by_tid if min_nb_locations is None else min_nb_locations
 
-        filtered_data = filtered_data[(filtered_data.ts >= (new_min_date)) & (filtered_data.ts <= (new_max_date))]
+        new_dataframe = MinNbLocationsFilter(min_nb_locations).filter(new_dataframe)
 
-        new_max_date = max(new_min_date, new_max_date)
-        new_min_date = timestamp_to_str(new_min_date)
-        new_max_date = timestamp_to_str(new_max_date)
 
-        return (filtered_data, gr.update(value = new_min_date), gr.update(value = new_max_date))
+        min_possible_date = new_dataframe.ts.min()
+        max_possible_date = new_dataframe.ts.max()
+
+        min_date = min_possible_date if min_date is None else str_to_timestamp(min_date)
+        max_date = max_possible_date if max_date is None else str_to_timestamp(max_date)
+
+        new_min_date = max(min_possible_date, min(min_date, max_date))
+        new_max_date = min(max_possible_date, max(new_min_date, max_date))
+
+        new_dataframe = TemporalIntervalFilter(new_min_date, new_max_date).filter(new_dataframe)
+
+
+        return (new_dataframe,
+            gr.update(visible = True, value = new_min_date, label = f"From (min : {timestamp_to_str(min_possible_date)})"),
+            gr.update(visible = True, value = new_max_date, label = f"To (max : {timestamp_to_str(max_possible_date)})"),
+            gr.update(visible = True, minimum = min_nb_locations_by_tid, maximum = max_nb_locations_by_tid,
+                      value = min_nb_locations))
     
 
     @filtered_data.change(inputs = [filtered_data], outputs = trajectories_map)

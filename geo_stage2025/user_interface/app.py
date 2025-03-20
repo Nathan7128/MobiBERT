@@ -55,16 +55,9 @@ def update_min_date(dataframe : pd.DataFrame, current_min_date : float) -> float
     return new_min_date
 
 
-def update_max_date(dataframe : pd.DataFrame, current_max_date : float) -> float :
-    max_possible_date = dataframe.ts.max()
-    new_max_date = min(current_max_date, max_possible_date)
-
-    return new_max_date
-
-
 def create_map(dataframe : pd.DataFrame) -> plotly.graph_objects.Figure :
     fig = px.line_map(dataframe, lat = "latitude", lon = "longitude", color = "uid", line_group = "tid", height = 800,
-                map_style = "open-street-map", title = "Map of the trajectories from the Geolife dataset")
+                      map_style = "open-street-map", title = "Map of the trajectories from the Geolife dataset")
     fig.update_traces(line = {"width" : 2.5})
     fig.update_layout(margin = {"b" : 0, "r" : 0, "t" : 10, "l" : 0}, title = {"x" : 0.5, "font" : {"color" : "black"}},
                     showlegend = True)
