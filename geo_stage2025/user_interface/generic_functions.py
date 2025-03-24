@@ -1,5 +1,5 @@
 """
-This module contains all the functions that are used in the User Interface program "UI.py"
+This module contains all the generic functions that are used in the User Interface program "UI.py"
 """
 
 
@@ -17,6 +17,7 @@ import plotly.graph_objects
 sys.path.append(os.path.abspath(os.getcwd()))
 from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
 from geo_stage2025.data.datasets.dataset import Dataset
+from geo_stage2025.data.preprocessors.filterers import TemporalIntervalFilter, WeekdaysFilter
 
 
 
@@ -51,17 +52,15 @@ def str_to_timestamp(date_str : str) -> float :
     return to_timestamp
 
 
-def update_dates(dataframe : pd.DataFrame, current_min_date : None | float, current_max_date : None | float) :
+def update_dates(dataframe : pd.DataFrame, current_date : None | float) :
     min_possible_date = dataframe.ts.min()
     max_possible_date = dataframe.ts.max()
 
-    min_date = min_possible_date if current_min_date is None else current_min_date
-    max_date = max_possible_date if current_max_date is None else current_max_date
+    new_date = min_possible_date if current_date is None else current_date
 
-    new_min_date = max(min_possible_date, min(min_date, max_date))
-    new_max_date = min(max_possible_date, max(new_min_date, max_date))
+    new_date = max(min_possible_date, min(new_date, max_possible_date))
 
-    return min_possible_date, max_possible_date, new_min_date, new_max_date
+    return min_possible_date, max_possible_date, new_date
 
 
 def update_min_nb_locations(dataframe : pd.DataFrame, current_min_nb_locations : int) :
@@ -78,14 +77,27 @@ def update_min_nb_locations(dataframe : pd.DataFrame, current_min_nb_locations :
 
 
 def update_min_duration(dataframe : pd.DataFrame, current_min_duration : int) :
-    duration_by_tid = dataframe.groupby('tid').apply(lambda x: x['ts'].max() - x['ts'].min())
+    if len(dataframe) > 0 :
+        duration_by_tid = dataframe.groupby('tid').apply(lambda x: x['ts'].max() - x['ts'].min())
+    else :
+        duration_by_tid = pd.Series(0)
     min_duration_possible = int(duration_by_tid.min()/60)
     max_duration_possible = int(duration_by_tid.max()/60)
 
-    min_duration = min(max(int(float(current_min_duration)), min_duration_possible), max_duration_possible)
+    min_duration = min(max(float(current_min_duration), min_duration_possible), max_duration_possible)
 
     return min_duration_possible, max_duration_possible, min_duration
 
+
+def get_time_filter(date_type : str, weekdays : list[str], precise_date : float | None, time_range : float) :
+        if date_type == "Select weekday(s)" :
+            time_filter = WeekdaysFilter(weekdays)
+
+        elif date_type == "Select a precise date" :
+            time_range_second = time_range*86400 # Conversion of days to seconds
+            time_filter = TemporalIntervalFilter(precise_date, precise_date + time_range_second)
+
+        return time_filter
 
 
 def create_map(dataframe : pd.DataFrame) -> plotly.graph_objects.Figure :

@@ -86,7 +86,7 @@ class WeekdaysFilter(IFilter):
         filter_weekday_names = list(set(filter_weekday_names))
         n = len(filter_weekday_names)
         weekday_names = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY','SUNDAY']
-        filter_weekday_names = [filter_weekday_name for  filter_weekday_name in filter_weekday_names if filter_weekday_name in weekday_names]
+        filter_weekday_names = [filter_weekday_name for filter_weekday_name in filter_weekday_names if filter_weekday_name in weekday_names]
         m = len(filter_weekday_names)
         if n != m:
             print(f"Warning: {n-m} weekday_names are not in {weekday_names}")

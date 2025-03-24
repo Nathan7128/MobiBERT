@@ -1,83 +1,109 @@
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
-import gradio as gr
-import pandas as pd
-from datetime import datetime
-
 # Importing functions from the "app.py" module
-from app import *
+from event_listeners import *
 
 
 
 #--------------------------------------------- Importing data into Pandas Dataframes -------------------------------------------------------------------------------------------------------------------
 
-# T-Drive dataset
-tdrive_df = import_tdrive_df()
+# Command that allows the program to skip this part when this code is reloaded (after detecting changes)
+if gr.NO_RELOAD :
+    # T-Drive dataset
+    tdrive_df = import_tdrive_df()
 
-# Geolife dataset
-geolife_df = import_geolife_df()
-
-datasets_dictionnary = {"T-Drive" : tdrive_df, "Geolife" : geolife_df}
+    # Geolife dataset
+    geolife_df = import_geolife_df()
 
 
 
 #------------------------------------------------- User Interface implementation -------------------------------------------------------------------------------------------------------------------
 
 with gr.Blocks() as demo :
-    initial_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
-    filtered_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
+# 1) Instanciation of State variables
 
-    with gr.Sidebar() :
+    # Dictionnary that contains the initial dataframes
+    datasets_dictionnary = gr.State({"T-Drive" : tdrive_df, "Geolife" : geolife_df})
+    # Dataframe that contains all the initial data from the selected dataset
+    initial_data = gr.State(pd.DataFrame())
+    # Dataframe that contains the data filtered by the selected user ids
+    filtered_by_users_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
+    # Dataframe obtained after applying all filters to the initial dataframe
+    final_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
+
+
+# 2) Creation of Gradium components
+
+    # Creation of the sidebars that contains the filters
+    with gr.Sidebar(width = 430) :
+        # Set the header of the sidebar
         gr.Markdown(value = "<div style='text-align: center; font-size: 20px;'>Filters</div>")
 
-        dataset_type = gr.Radio(choices = datasets_dictionnary.keys(), label = "Dataset")
+        # Choice of dataset
+        with gr.Row() :
+            dataset_type = gr.Radio(choices = datasets_dictionnary.value.keys(), label = "Dataset")
 
-        user_ids_list = gr.Dropdown(visible = False, value = [], multiselect = True)
+        # Choice of user ids
+        with gr.Row() :
+            user_ids_list = gr.Dropdown(visible = False, multiselect = True, label = "Users")
 
-        min_date = gr.DateTime(visible = False, type = "string", label = "From")
+        with gr.Column() :
+            # Choice of date type for filtering the data
+            date_type = gr.Radio(["Select weekday(s)", "Select a precise date"], visible = False)
 
-        max_date = gr.DateTime(visible = False, type = "string", label = "To")
+            # Choice of weekdays if it is the selected date type
+            weekdays = gr.Dropdown(visible = False, multiselect = True, label = "Weekdays",
+                                   choices = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY','SUNDAY'])
+            
+            # Choice of a precise date if it is the selected date type
+            precise_date = gr.DateTime(type = "string", visible = False, value = min_date_2000, label = "Date")
 
+            time_range = gr.Slider(minimum = 0.5, maximum = 31, label = "Number of days to be selected after this date",
+                                   step = 0.5, visible = False)
+
+
+        # Choice of minimal number of locations (positions) per trajectory
+        with gr.Row() :
+            min_nb_locations = gr.Slider(label = "Minimum number of locations per trajectory", step = 1,
+                                     visible = False, value = 1, show_reset_button = False)
+        
+        # Choice of the minimum duration of the trajectories (in minutes)
+        with gr.Row() :    
+            min_duration = gr.Slider(label = "Minimum duration of the trajectories", step = 1,
+                                 visible = False, value = 0, show_reset_button = False)
+
+    # Map of the trajectories
     trajectories_map = gr.Plot(visible = False)
 
 
-    @dataset_type.change(inputs = dataset_type, outputs = [initial_data, user_ids_list])
-    def switch_dataset(dataset_type) :
-        dataframe = tdrive_df if dataset_type == "T-Drive" else geolife_df
+# 3) Definition of the event listener functions
 
-        unique_user_ids_list = dataframe.uid.unique().tolist()
-
-        return dataframe, gr.update(choices = unique_user_ids_list, visible = True)
+    # I) Change of dataset type
+    dataset_type.change(fn = switch_dataset, inputs = [dataset_type, datasets_dictionnary],
+                        outputs = [initial_data, user_ids_list]).then(fn = reset_components, inputs = initial_data,
+                        outputs = [filtered_by_users_data, final_data, date_type, weekdays,
+                                   precise_date, time_range, min_nb_locations, min_duration])
     
 
-    @gr.on(triggers = [user_ids_list.change, min_date.change, max_date.change],
-           inputs = [initial_data, user_ids_list, min_date, max_date],
-           outputs = [filtered_data, min_date, max_date])
-    def filter_data(initial_data, user_ids_list, min_date, max_date) :
-        new_dataframe = initial_data[initial_data.uid.isin(user_ids_list)]
-
-        min_possible_date = new_dataframe.ts.min()
-        max_possible_date = new_dataframe.ts.max()
-
-        min_date = min_possible_date if min_date is None else str_to_timestamp(min_date)
-        max_date = max_possible_date if max_date is None else str_to_timestamp(max_date)
-
-        new_min_date = max(min_possible_date, min(min_date, max_date))
-        new_max_date = min(max_possible_date, max(new_min_date, max_date))
-
-        new_dataframe = new_dataframe[(new_dataframe.ts >= new_min_date) & (new_dataframe.ts < new_max_date)]
-
-        return (new_dataframe,
-            gr.update(visible = True, value = new_min_date, label = f"From (min : {timestamp_to_str(min_possible_date)})"),
-            gr.update(visible = True, value = new_max_date, label = f"To (max : {timestamp_to_str(max_possible_date)})"))
+    # II) Filtering of user ids from the data and deduction of possible values for the other filters
+    user_ids_list.change(fn = update_user_ids, inputs = [initial_data, user_ids_list, precise_date, min_nb_locations, min_duration],
+        outputs = [filtered_by_users_data, date_type, precise_date, min_nb_locations, min_duration])
     
 
-    @filtered_data.change(inputs = [filtered_data], outputs = trajectories_map)
-    def display_map(filtered_data) :
-        map_visibility = len(filtered_data) > 0
-        map_figure = create_map(filtered_data)
+    # III) Change of date type between choosing weekdays or selecting a specific date associated with a time interval
+    date_type.change(fn = change_date_type, inputs = date_type, outputs = [weekdays, precise_date, time_range])
+    
 
-        return gr.update(visible = map_visibility, value = map_figure)
+    # IV) Filtering of the data based on the user's choices for the filters (except for the user ids selection)
+    gr.on(triggers = [date_type.change, weekdays.change, precise_date.change, time_range.change,
+                      min_nb_locations.change, min_duration.change], fn = filter_data,
+                      inputs = [filtered_by_users_data, date_type, weekdays, precise_date, time_range,
+                                min_nb_locations, min_duration],
+                      outputs = [final_data, precise_date])
+    
+
+    # V) Displaying of the trajectories map (each time where the user modifies a filter)
+    final_data.change(fn = display_map, inputs = [final_data, date_type], outputs = trajectories_map)
 
     
 demo.launch()
