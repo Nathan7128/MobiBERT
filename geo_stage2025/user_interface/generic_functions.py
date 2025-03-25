@@ -101,10 +101,13 @@ def get_time_filter(date_type : str, weekdays : list[str], precise_date : float 
 
 
 def create_map(dataframe : pd.DataFrame) -> plotly.graph_objects.Figure :
+    # Map that contains the trajectories
     fig = px.line_map(dataframe, lat = "latitude", lon = "longitude", color = "uid", line_group = "tid", height = 800,
                       map_style = "open-street-map", title = "Map of the trajectories from the Geolife dataset")
-    fig.update_traces(line = {"width" : 2.5})
-    fig.update_layout(margin = {"b" : 0, "r" : 0, "t" : 10, "l" : 0}, title = {"x" : 0.5, "font" : {"color" : "black"}},
+    fig.update_traces(line = dict(width = 2.5))
+
+    # Updating the final figure
+    fig.update_layout(margin = dict(b = 0, r = 0, t = 10, l = 0), title = dict(x = 0.5, font = dict(color = "black")),
                     showlegend = True)
         
     return fig
