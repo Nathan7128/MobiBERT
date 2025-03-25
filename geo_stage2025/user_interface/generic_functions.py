@@ -5,19 +5,18 @@ This module contains all the generic functions that are used in the User Interfa
 
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
+import sys
+sys.path.append("geo_stage2025")
+
 import pandas as pd
 from datetime import datetime
 import plotly.express as px
 import plotly
 
 # Adding the packages of our library
-import os, sys
-
-import plotly.graph_objects
-sys.path.append(os.path.abspath(os.getcwd()))
-from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
-from geo_stage2025.data.datasets.dataset import Dataset
-from geo_stage2025.data.preprocessors.filterers import TemporalIntervalFilter, WeekdaysFilter
+from data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
+from data.datasets.dataset import Dataset
+from data.preprocessors.filterers import TemporalIntervalFilter, WeekdaysFilter
 
 
 

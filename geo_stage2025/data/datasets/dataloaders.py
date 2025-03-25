@@ -1,4 +1,3 @@
-
 import os, requests, zipfile, io, tempfile
 from tqdm import tqdm
 import pandas as pd
@@ -33,7 +32,7 @@ class GeolifeDataLoader(DataLoader):
         self.__source_path = "https://download.microsoft.com/download/F/4/8/F4894AA5-FDBC-481E-9285-D5F8C4C4F039/Geolife%20Trajectories%201.3.zip"
 
     def download(self, dataframe_file_path):
-        r = requests.get(self.__source_path )
+        r = requests.get(self.__source_path)
         z = zipfile.ZipFile(io.BytesIO(r.content))
         with tempfile.TemporaryDirectory() as temp_dir:
             z.extractall(temp_dir)
@@ -47,8 +46,9 @@ class GeolifeDataLoader(DataLoader):
     def __get_trajectory(self, trajectory_filename:str):
         df = pd.read_csv(trajectory_filename, header=None, skiprows=6, usecols=[0, 1, 5, 6])
         df.columns=['latitude', 'longitude', 'date', 'time']
-        uid = trajectory_filename.split('\\')[-3]
-        tid = f"{trajectory_filename.split('\\')[-3]}-{trajectory_filename.split('\\')[-1].replace('.plt', '')}"
+        print(trajectory_filename)
+        uid = trajectory_filename.split('/')[-3]
+        tid = f"{trajectory_filename.split('/')[-3]}-{trajectory_filename.split('/')[-1].replace('.plt', '')}"
 
         df['uid'] = uid
         df['tid'] = tid
@@ -65,10 +65,12 @@ class GeolifeDataLoader(DataLoader):
 class TDriveDataLoader(DataLoader):
     def __init__(self):
         super().__init__()
-        self.__source_path = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')), 'data_store', 'local_data', "T-drive Taxi Trajectories.zip")
+        self.__source_path = "https://my.microsoftpersonalcontent.com/personal/cf159105855090c5/_layouts/15/download.aspx?UniqueId=855090c5-9105-2015-80cf-faa100000000&Translate=false&tempauth=v1e.eyJzaXRlaWQiOiIzZDY2YzU3NC0zNGVmLTRlYmQtYTk1Zi1mNDI3NGRjNTk3YTIiLCJhcHBpZCI6IjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDA0ODE3MTBhNCIsImF1ZCI6IjAwMDAwMDAzLTAwMDAtMGZmMS1jZTAwLTAwMDAwMDAwMDAwMC9teS5taWNyb3NvZnRwZXJzb25hbGNvbnRlbnQuY29tQDkxODgwNDBkLTZjNjctNGM1Yi1iMTEyLTM2YTMwNGI2NmRhZCIsImV4cCI6IjE3NDI5MzMxOTAifQ.Fne4pl0ljBRZz8cf6HAdBZ6TGFa_fHIlelLugj_Sde5k1vYhXvbSlhBxm4XB16EAoRbibS4Fcr1-PFfUnwLnhH79E0SHCMllPIVOkPY-2FLc9JBtoPTLLdFNd_6Btmz-2wo28SAI3pu1mTli0ixrC7_VUcEYMhYKzFM9AL6HGsdAK51xgP8GNW2oCsnDwatTei6BTHz-QRWAbxdiKc7m0mStE4ai1K4ovWTGdQ0TfRy4AIbKLaJQRBcoJoTjRxwY8iuoE7Dsi-8In-6EAxN5yqZaOLtLqDlmWk-Q2uVJt-EQwKk-YnDZwRMARevv_nIJd20AgZe9Sp7i5xoR3UIdiGRrFNr01YKBPstcfpsORI8n4kAOP5HK60BSizL1YxJ6swHM4uWWuGSX3L3THzHTnA.0bRnYLDrX-GTFCMtZNkeLU5cCGQgj_nsgH9gk7skSOQ&ApiVersion=2.0"
 
     def download(self, dataframe_file_path):
-        z = zipfile.ZipFile(self.__source_path)
+        r = requests.get(self.__source_path)
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+
         with tempfile.TemporaryDirectory() as temp_dir:
             z.extractall(temp_dir)
             data_dir = os.path.join(temp_dir, "release", "taxi_log_2008_by_id")
@@ -76,9 +78,10 @@ class TDriveDataLoader(DataLoader):
             
             trajectories = [self.__get_trajectory(filename) for  filename in tqdm(trajectory_filenames)]
             trajectories = [t for t in trajectories if t is not None]
-            
+
             trajectories_df = pd.concat(trajectories)
             trajectories_df.to_parquet(dataframe_file_path)
+
 
     def __get_trajectory(self, trajectory_filename:str):
         try:

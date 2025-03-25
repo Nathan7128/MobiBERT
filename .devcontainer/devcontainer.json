@@ -1,0 +1,25 @@
+{
+    "name": "Python 3.12.6",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "args": {"MEMORY_LIMIT": "8gb"}
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-vscode-remote.remote-containers",
+                "ms-toolsai.jupyter",
+                "ms-azuretools.vscode-docker",
+                "njpwerner.autodocstring"
+            ],
+            "remote.autoForwardPorts": false
+        }
+    },
+    "forwardPorts": [7860],
+	"portsAttributes": {
+		"7860": { "label": "gradio port" },
+	},
+    "remoteUser": "root",
+    "runArgs": ["--memory=8gb"]
+}

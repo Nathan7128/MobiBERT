@@ -1,9 +1,6 @@
 # Geolife dataset
 **/data_store
 
-# Virtual environment
-env_nathan/
-
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

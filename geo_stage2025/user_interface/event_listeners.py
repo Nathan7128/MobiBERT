@@ -10,7 +10,7 @@ from typing import Literal
 
 # Adding the packages of our library
 from generic_functions import *
-from geo_stage2025.data.preprocessors.filterers import UserIdsFilter, MinNbLocationsFilter, MinDurationFilter
+from data.preprocessors.filterers import UserIdsFilter, MinNbLocationsFilter, MinDurationFilter
 
 
 
