@@ -10,10 +10,10 @@ from event_listeners import *
 # Command that allows the program to skip this part when this code is reloaded (after detecting changes)
 if gr.NO_RELOAD :
     # T-Drive dataset
-    tdrive_df = import_tdrive_df()
+    tdrive_df = import_tdrive_df().iloc[:1000]
 
     # Geolife dataset
-    geolife_df = import_geolife_df()
+    geolife_df = import_geolife_df().iloc[:1000]
 
 
 

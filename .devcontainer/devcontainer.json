@@ -1,8 +1,7 @@
 {
     "name": "Python 3.12.6",
     "build": {
-        "dockerfile": "Dockerfile",
-        "args": {"MEMORY_LIMIT": "8gb"}
+        "dockerfile": "Dockerfile"
     },
     "customizations": {
         "vscode": {
@@ -18,8 +17,8 @@
     },
     "forwardPorts": [7860],
 	"portsAttributes": {
-		"7860": { "label": "gradio port" },
+		"7860": { "label": "gradio port" }
 	},
     "remoteUser": "root",
-    "runArgs": ["--memory=8gb"]
+    "runArgs": ["--memory=12gb"]
 }
