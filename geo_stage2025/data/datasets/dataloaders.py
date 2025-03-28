@@ -46,8 +46,9 @@ class GeolifeDataLoader(DataLoader):
     def __get_trajectory(self, trajectory_filename:str):
         df = pd.read_csv(trajectory_filename, header=None, skiprows=6, usecols=[0, 1, 5, 6])
         df.columns=['latitude', 'longitude', 'date', 'time']
-        uid = trajectory_filename.split('\\')[-3]
-        tid = f"{trajectory_filename.split('\\')[-3]}-{trajectory_filename.split('\\')[-1].replace('.plt', '')}"
+        separator = os.sep
+        uid = trajectory_filename.split(separator)[-3]
+        tid = f"{trajectory_filename.split(separator)[-3]}-{trajectory_filename.split(separator)[-1].replace('.plt', '')}"
 
         df['uid'] = uid
         df['tid'] = tid
