@@ -25,6 +25,7 @@ To use the Gradio app without modifying the code, you can use Docker and build o
 1) Open a terminal (e.g., in VS Code) and navigate to the root of the repository.
 2) Build the Docker image : "docker build -t gradio-app ."
 3) Run the container : "docker run -p 7860:7860 gradio-app"
+4) Go to this adress : http://localhost:7860
 
 ### 3) App specification
 

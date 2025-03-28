@@ -11,17 +11,6 @@ from event_listeners import switch_dataset, reset_components, update_user_ids, c
 
 
 
-#--------------------------------------------- Importing data into Pandas Dataframes -------------------------------------------------------------------------------------------------------------------
-
-# Command that allows the program to skip this part when this code is reloaded (after detecting changes)
-if gr.NO_RELOAD :
-    # T-Drive dataset
-    tdrive_df = import_tdrive()
-
-    # Geolife dataset
-    geolife_df = import_geolife()
-
-
 
 #------------------------------------------------- User Interface implementation -------------------------------------------------------------------------------------------------------------------
 
@@ -29,13 +18,14 @@ with gr.Blocks() as demo :
 # 1) Instanciation of State variables
 
     # Dictionnary that contains the initial dataframes
-    datasets_dictionnary = gr.State({"T-Drive" : tdrive_df, "Geolife" : geolife_df})
+    datasets_dictionnary = gr.State({"T-Drive" : import_tdrive(), "Geolife" : import_geolife()})
     # Dataframe that contains all the initial data from the selected dataset
     initial_data = gr.State(pd.DataFrame())
     # Dataframe that contains the data filtered by the selected user ids
-    filtered_by_users_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
+    columns_data = datasets_dictionnary["Geolife"].columns
+    filtered_by_users_data = gr.State(pd.DataFrame(columns = columns_data))
     # Dataframe obtained after applying all filters to the initial dataframe
-    final_data = gr.State(pd.DataFrame(columns = geolife_df.columns))
+    final_data = gr.State(pd.DataFrame(columns = columns_data))
 
 
 # 2) Creation of Gradium components
