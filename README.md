@@ -26,7 +26,7 @@ To use the Gradio app without modifying the code, you can use Docker and build o
 2) Build the Docker image : "docker build -t gradio-app ."
 3) Run the container : "docker run -p 7860:7860 gradio-app"
 
-## 3) App specification
+### 3) App specification
 
 The goal of this app is to take a snapshot of trajectory data.  
 The main element of this user interface is the Plotly map, which contains trajectories from the Geolife and T-Drive datasets.  
