@@ -29,11 +29,10 @@ class DataLoader(ABC):
 class GeolifeDataLoader(DataLoader):
     def __init__(self):
         super().__init__()
-        self.__source_path = "https://download.microsoft.com/download/F/4/8/F4894AA5-FDBC-481E-9285-D5F8C4C4F039/Geolife%20Trajectories%201.3.zip"
+        self.__source_path = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')), 'data_store', 'local_data', "Geolife Trajectories 1.3.zip")
 
     def download(self, dataframe_file_path):
-        r = requests.get(self.__source_path)
-        z = zipfile.ZipFile(io.BytesIO(r.content))
+        z = zipfile.ZipFile(self.__source_path)
         with tempfile.TemporaryDirectory() as temp_dir:
             z.extractall(temp_dir)
             data_dir = os.path.join(temp_dir, "Geolife Trajectories 1.3", "Data")

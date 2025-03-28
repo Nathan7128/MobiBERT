@@ -5,18 +5,15 @@
 We developded a Python (Gradio) web application to visualize data trajectories on a Plotly map.  
 The trajectories are sourced from both the Geolife and T-Drive datasets.
 
-**Geolife**: [Dataset link](https://www.microsoft.com/en-us/research/publication/geolife-gps-trajectory-dataset-user-guide/)  
-**T-Drive**: [Dataset link](https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/)
-
 ### 1) Data Specification
 
 This app is highly automated and takes care of data importing.  
-The only required action is to put the ".zip" file of the **T-Drive dataset** into the following directory :  
+The only required action is to put the ".zip" files of the **T-Drive and Geolife dataset** into the following directory :  
 "geo_stage2025/data/data_store/local_data/".
 
-This ".zip" file can be downloaded here : [T-Drive Dataset](https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/).
-
-Additionally, **Geolife dataset importing is fully automated**.
+This ".zip" files can be downloaded here :  
+[T-Drive Dataset](https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/).
+[Geolife Dataset](https://www.microsoft.com/en-us/research/publication/geolife-gps-trajectory-dataset-user-guide/)  
 
 ### 2) Docker container
 
