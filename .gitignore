@@ -1,5 +1,10 @@
-# Geolife dataset
-**/data_store
+# Datasets
+**/data_store/*
+!local_data/
+**/local_data/*
+
+# Virtual env
+**/env
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

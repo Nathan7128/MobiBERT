@@ -46,9 +46,8 @@ class GeolifeDataLoader(DataLoader):
     def __get_trajectory(self, trajectory_filename:str):
         df = pd.read_csv(trajectory_filename, header=None, skiprows=6, usecols=[0, 1, 5, 6])
         df.columns=['latitude', 'longitude', 'date', 'time']
-        print(trajectory_filename)
-        uid = trajectory_filename.split('/')[-3]
-        tid = f"{trajectory_filename.split('/')[-3]}-{trajectory_filename.split('/')[-1].replace('.plt', '')}"
+        uid = trajectory_filename.split('\\')[-3]
+        tid = f"{trajectory_filename.split('\\')[-3]}-{trajectory_filename.split('\\')[-1].replace('.plt', '')}"
 
         df['uid'] = uid
         df['tid'] = tid
@@ -65,12 +64,10 @@ class GeolifeDataLoader(DataLoader):
 class TDriveDataLoader(DataLoader):
     def __init__(self):
         super().__init__()
-        self.__source_path = "https://my.microsoftpersonalcontent.com/personal/cf159105855090c5/_layouts/15/download.aspx?UniqueId=855090c5-9105-2015-80cf-faa100000000&Translate=false&tempauth=v1e.eyJzaXRlaWQiOiIzZDY2YzU3NC0zNGVmLTRlYmQtYTk1Zi1mNDI3NGRjNTk3YTIiLCJhcHBpZCI6IjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDA0ODE3MTBhNCIsImF1ZCI6IjAwMDAwMDAzLTAwMDAtMGZmMS1jZTAwLTAwMDAwMDAwMDAwMC9teS5taWNyb3NvZnRwZXJzb25hbGNvbnRlbnQuY29tQDkxODgwNDBkLTZjNjctNGM1Yi1iMTEyLTM2YTMwNGI2NmRhZCIsImV4cCI6IjE3NDI5MzMxOTAifQ.Fne4pl0ljBRZz8cf6HAdBZ6TGFa_fHIlelLugj_Sde5k1vYhXvbSlhBxm4XB16EAoRbibS4Fcr1-PFfUnwLnhH79E0SHCMllPIVOkPY-2FLc9JBtoPTLLdFNd_6Btmz-2wo28SAI3pu1mTli0ixrC7_VUcEYMhYKzFM9AL6HGsdAK51xgP8GNW2oCsnDwatTei6BTHz-QRWAbxdiKc7m0mStE4ai1K4ovWTGdQ0TfRy4AIbKLaJQRBcoJoTjRxwY8iuoE7Dsi-8In-6EAxN5yqZaOLtLqDlmWk-Q2uVJt-EQwKk-YnDZwRMARevv_nIJd20AgZe9Sp7i5xoR3UIdiGRrFNr01YKBPstcfpsORI8n4kAOP5HK60BSizL1YxJ6swHM4uWWuGSX3L3THzHTnA.0bRnYLDrX-GTFCMtZNkeLU5cCGQgj_nsgH9gk7skSOQ&ApiVersion=2.0"
+        self.__source_path = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')), 'data_store', 'local_data', "T-drive Taxi Trajectories.zip")
 
     def download(self, dataframe_file_path):
-        r = requests.get(self.__source_path)
-        z = zipfile.ZipFile(io.BytesIO(r.content))
-
+        z = zipfile.ZipFile(self.__source_path)
         with tempfile.TemporaryDirectory() as temp_dir:
             z.extractall(temp_dir)
             data_dir = os.path.join(temp_dir, "release", "taxi_log_2008_by_id")

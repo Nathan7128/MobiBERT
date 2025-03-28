@@ -1,7 +1,7 @@
-FROM mcr.microsoft.com/devcontainers/python:1-3.12-bullseye
+FROM python:3.12.6
 RUN apt-get -y update
 RUN apt-get -y install git
 RUN pip install --upgrade pip
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY dev-requirements.txt .
+RUN pip install -r dev-requirements.txt
 EXPOSE 7860

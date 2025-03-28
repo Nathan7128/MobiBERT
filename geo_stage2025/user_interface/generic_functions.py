@@ -1,5 +1,5 @@
 """
-This module contains all the generic functions that are used in the User Interface program "UI.py"
+This module contains all the generic functions of the User Interface program
 """
 
 
@@ -12,6 +12,7 @@ import pandas as pd
 from datetime import datetime
 import plotly.express as px
 import plotly
+from typing import Literal
 
 # Adding the packages of our library
 from data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
@@ -20,17 +21,27 @@ from data.preprocessors.filterers import TemporalIntervalFilter, WeekdaysFilter
 
 
 
+#----------------------------------------------------- Definition of variables -------------------------------------------------------------------------------------------------------------------
+
+# Timestamp of "2000-01-01 00:00:00"
+min_date_2000 = "2000-01-01 00:00:00"
+
+# Timestamp of today's date
+today_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+
 #--------------------------------------------------- Implementation of functions -------------------------------------------------------------------------------------------------------------------
 
-def import_tdrive_df() -> pd.DataFrame :
-    tdrive_dataset = Dataset(name='tdrive', dataloader=TDriveDataLoader())
+def import_tdrive() -> pd.DataFrame :
+    tdrive_dataset = Dataset(name='tdrive', dataloader = TDriveDataLoader())
     tdrive_df = tdrive_dataset.get_dataframe()
 
     return tdrive_df
 
 
-def import_geolife_df() -> pd.DataFrame :
-    geolife_dataset = Dataset(name='geolife', dataloader=GeolifeDataLoader())
+def import_geolife() -> pd.DataFrame :
+    geolife_dataset = Dataset(name='geolife', dataloader = GeolifeDataLoader())
     geolife_df = geolife_dataset.get_dataframe()
     
     return geolife_df
@@ -52,8 +63,8 @@ def str_to_timestamp(date_str : str) -> float :
 
 
 def update_dates(dataframe : pd.DataFrame, current_date : None | float) :
-    min_possible_date = dataframe.ts.min()
-    max_possible_date = dataframe.ts.max()
+    min_possible_date = dataframe.ts.min() if len(dataframe) > 0 else str_to_timestamp(min_date_2000)
+    max_possible_date = dataframe.ts.max() if len(dataframe) > 0 else str_to_timestamp(today_date)
 
     new_date = min_possible_date if current_date is None else current_date
 
@@ -99,10 +110,10 @@ def get_time_filter(date_type : str, weekdays : list[str], precise_date : float 
         return time_filter
 
 
-def create_map(dataframe : pd.DataFrame) -> plotly.graph_objects.Figure :
+def create_map(dataframe : pd.DataFrame, dataset_type : Literal["T-Drive", "Geolife"]) -> plotly.graph_objects.Figure :
     # Map that contains the trajectories
     fig = px.line_map(dataframe, lat = "latitude", lon = "longitude", color = "uid", line_group = "tid", height = 800,
-                      map_style = "open-street-map", title = "Map of the trajectories from the Geolife dataset")
+                      map_style = "open-street-map", title = f"Map of the trajectories from the {dataset_type} dataset")
     fig.update_traces(line = dict(width = 2.5))
 
     # Updating the final figure

@@ -1,5 +1,5 @@
 """
-This module contains all the event listeners functions that are used in the User Interface program "UI.py"
+This module contains all the event listeners functions of the User Interface program
 """
 
 
@@ -7,17 +7,12 @@ This module contains all the event listeners functions that are used in the User
 
 import gradio as gr
 from typing import Literal
+import pandas as pd
 
 # Adding the packages of our library
-from generic_functions import *
+from generic_functions import min_date_2000, timestamp_to_str, str_to_timestamp, update_min_duration, update_min_nb_locations
+from generic_functions import update_dates, get_time_filter, create_map
 from data.preprocessors.filterers import UserIdsFilter, MinNbLocationsFilter, MinDurationFilter
-
-
-
-#----------------------------------------------------- Definition of variables -------------------------------------------------------------------------------------------------------------------
-
-# Timestamp of "2000-01-01 00:00:00"
-min_date_2000 = "2000-01-01 00:00:00"
 
 
 
@@ -63,13 +58,15 @@ def update_user_ids(initial_data : pd.DataFrame, user_ids_list : list[int],
     result_update_min_duration = update_min_duration(filtered_data, min_duration)
     min_duration_possible, max_duration_possible, min_duration = result_update_min_duration
 
+    component_visibility = len(user_ids_list) > 0
+
     return (filtered_data, # filtered_by_users_data
-        gr.update(visible = True), # date_type
-        gr.update(value = precise_date, label = f"""Min : {timestamp_to_str(min_possible_date)}) |
+        gr.update(visible = component_visibility), # date_type
+        gr.update(value = precise_date, label = f"""Min : {timestamp_to_str(min_possible_date)} |
                                                     Max : {timestamp_to_str(max_possible_date)}"""), # precise_date
-        gr.update(visible = True, minimum = min_nb_locations_possible, maximum = max_nb_locations_possible,
+        gr.update(visible = component_visibility, minimum = min_nb_locations_possible, maximum = max_nb_locations_possible,
                     value = min_nb_locations), # min_nb_locations
-        gr.update(visible = True, minimum = min_duration_possible, maximum = max_duration_possible,
+        gr.update(visible = component_visibility, minimum = min_duration_possible, maximum = max_duration_possible,
                     value = min_duration)) # min_duration
 
 
@@ -100,8 +97,9 @@ def filter_data(filtered_data : pd.DataFrame, date_type : Literal["Select weekda
     return filtered_data, precise_date
 
 
-def display_map(final_data : pd.DataFrame, date_type : Literal["Select weekday(s)", "Select a precise date"]) :
+def display_map(final_data : pd.DataFrame, date_type : Literal["Select weekday(s)", "Select a precise date"],
+                dataset_type : Literal["T-Drive", "Geolife"]) :
     map_visibility = (len(final_data)) > 0 and (not(date_type is None))
-    map_figure = create_map(final_data)
+    map_figure = create_map(final_data, dataset_type)
 
     return gr.update(visible = map_visibility, value = map_figure)

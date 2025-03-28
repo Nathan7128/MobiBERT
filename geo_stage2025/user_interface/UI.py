@@ -1,7 +1,13 @@
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
-# Importing functions from the "app.py" module
-from event_listeners import *
+import gradio as gr
+import pandas as pd
+
+# Importing functions from the "generic_functions.py" module
+from generic_functions import import_tdrive, import_geolife, min_date_2000
+
+# Importing functions from the "event_listeners.py" module
+from event_listeners import switch_dataset, reset_components, update_user_ids, change_date_type, filter_data, display_map
 
 
 
@@ -10,10 +16,10 @@ from event_listeners import *
 # Command that allows the program to skip this part when this code is reloaded (after detecting changes)
 if gr.NO_RELOAD :
     # T-Drive dataset
-    tdrive_df = import_tdrive_df().iloc[:1000]
+    tdrive_df = import_tdrive()
 
     # Geolife dataset
-    geolife_df = import_geolife_df().iloc[:1000]
+    geolife_df = import_geolife()
 
 
 
@@ -69,7 +75,7 @@ with gr.Blocks() as demo :
         
         # Choice of the minimum duration of the trajectories (in minutes)
         with gr.Row() :    
-            min_duration = gr.Slider(label = "Minimum duration of the trajectories", step = 1,
+            min_duration = gr.Slider(label = "Minimum duration of the trajectories (in minutes)", step = 1,
                                  visible = False, value = 0, show_reset_button = False)
 
     # Map of the trajectories
@@ -95,7 +101,7 @@ with gr.Blocks() as demo :
     
 
     # IV) Filtering of the data based on the user's choices for the filters (except for the user ids selection)
-    gr.on(triggers = [date_type.change, weekdays.change, precise_date.change, time_range.change,
+    gr.on(triggers = [user_ids_list.change, date_type.change, weekdays.change, precise_date.change, time_range.change,
                       min_nb_locations.change, min_duration.change], fn = filter_data,
                       inputs = [filtered_by_users_data, date_type, weekdays, precise_date, time_range,
                                 min_nb_locations, min_duration],
@@ -103,7 +109,7 @@ with gr.Blocks() as demo :
     
 
     # V) Displaying of the trajectories map (each time where the user modifies a filter)
-    final_data.change(fn = display_map, inputs = [final_data, date_type], outputs = trajectories_map)
+    final_data.change(fn = display_map, inputs = [final_data, date_type, dataset_type], outputs = trajectories_map)
 
     
 demo.launch()
