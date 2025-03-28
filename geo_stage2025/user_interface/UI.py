@@ -22,7 +22,7 @@ with gr.Blocks() as demo :
     # Dataframe that contains all the initial data from the selected dataset
     initial_data = gr.State(pd.DataFrame())
     # Dataframe that contains the data filtered by the selected user ids
-    columns_data = datasets_dictionnary["Geolife"].columns
+    columns_data = datasets_dictionnary.value["Geolife"].columns
     filtered_by_users_data = gr.State(pd.DataFrame(columns = columns_data))
     # Dataframe obtained after applying all filters to the initial dataframe
     final_data = gr.State(pd.DataFrame(columns = columns_data))
