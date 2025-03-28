@@ -64,7 +64,7 @@ class GeolifeDataLoader(DataLoader):
 class TDriveDataLoader(DataLoader):
     def __init__(self):
         super().__init__()
-        self.__source_path = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')), 'data_store', 'local_data', "T-drive Taxi Trajectories.zip")
+        self.__source_path = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')), 'local_data', "T-drive Taxi Trajectories.zip")
 
     def download(self, dataframe_file_path):
         z = zipfile.ZipFile(self.__source_path)

@@ -1,7 +1,6 @@
 # Datasets
-**/data_store/*
-!local_data/
-**/local_data/*
+data_store
+geo_stage2025/data/local_data/T-drive Taxi Trajectories.zip
 
 # Virtual env
 **/env
