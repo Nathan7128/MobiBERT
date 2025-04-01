@@ -6,13 +6,13 @@ This code enables to create Hugging Face datasets from both the Geolife and T-Dr
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
 import sys
+import os
 sys.path.append("geo_stage2025")
 
 from tqdm import tqdm
 import pandas as pd
 import concurrent.futures
 import geohash2
-from functools import partial
 
 # Hugging Face libraries
 from datasets import Dataset as Dataset_hf
@@ -30,7 +30,7 @@ dataloader_dict = {
     "tdrive" : dataset_loader(name = "tdrive", dataloader = TDriveDataLoader())
 }
 
-dataset_type = "geolife"
+dataset_type = "tdrive"
 
 dataset_df = dataloader_dict[dataset_type].get_dataframe()
 
@@ -92,4 +92,5 @@ data = pd.DataFrame(data)
 dataset = Dataset_hf.from_pandas(data)
 
 # Save the dataset to disk
-dataset.save_to_disk(f'{dataset_type}/data_hf')
+sep = os.sep
+dataset.save_to_disk(f'geo_stage2025{sep}model{sep}data_hf{sep}{dataset_type}')
