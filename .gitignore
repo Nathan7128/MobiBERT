@@ -6,7 +6,7 @@ geo_stage2025/data/data_store/local_data/T-drive Taxi Trajectories.zip
 **/data_store/*
 !**/local_data
 
-geo_stage2025/model/datasets/data_hf
+geo_stage2025/pipeline/datasets/data_hf
 
 # Virtual env
 **/env
