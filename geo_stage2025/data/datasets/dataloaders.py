@@ -1,4 +1,4 @@
-import os, requests, zipfile, io, tempfile
+import os, requests, zipfile, io, tempfile, gzip
 from tqdm import tqdm
 import pandas as pd
 from abc import ABC, abstractmethod
@@ -95,5 +95,34 @@ class TDriveDataLoader(DataLoader):
             return None
         
     
+## Gowalla Dataset Loader ##
+class GowallaDataLoader(DataLoader):
+    def __init__(self):
+        super().__init__()
+        self.__source_path = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')), 'data_store', 'local_data', "loc-gowalla_totalCheckins.txt.gz")
 
+    def download(self, dataframe_file_path):
+        with gzip.open(self.__source_path, 'rt', encoding='utf-8') as f:
+            trajectories_df = pd.read_csv(f, sep = "\t", header = None)
 
+            trajectories_df.columns = ['uid', 'datetime', 'latitude', 'longitude', 'location_id']
+
+            trajectories_df = self.__process_trajectories(trajectories_df)
+
+            trajectories_df.to_parquet(dataframe_file_path)
+
+    def __process_trajectories(self, trajectories_df) :
+        beijing_lat_min, beijing_lat_max = 39.4, 41.6
+        beijing_lon_min, beijing_lon_max = 115.7, 117.4
+        trajectories_df = trajectories_df[(trajectories_df['latitude'] >= beijing_lat_min) & (trajectories_df['latitude'] <= beijing_lat_max) &
+                                (trajectories_df['longitude'] >= beijing_lon_min) & (trajectories_df['longitude'] <= beijing_lon_max)]    
+        
+        trajectories_df['datetime'] = pd.to_datetime(trajectories_df['datetime'])
+        trajectories_df['ts'] = trajectories_df['datetime'].astype(int) / 10**9
+        trajectories_df.drop(columns=['datetime', "location_id"], inplace=True)
+
+        trajectories_df = trajectories_df[['uid', 'ts', 'latitude', 'longitude']]
+        trajectories_df.sort_values(by=['uid', 'ts'], inplace=True)
+        trajectories_df.reset_index(drop = True, inplace = True)
+
+        return trajectories_df

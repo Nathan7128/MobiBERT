@@ -18,28 +18,50 @@ import geohash2
 from datasets import Dataset as Dataset_hf
 
 # Adding the packages of our library
-from data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
+from data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset as dataset_loader
 
 
 
 #----------------------------------------------------- Loading Data -------------------------------------------------------------------------------------------------------------------
 
-dataloader_dict = {
-    "geolife" : dataset_loader(name = "geolife", dataloader = GeolifeDataLoader()),
-    "tdrive" : dataset_loader(name = "tdrive", dataloader = TDriveDataLoader())
+datasets_params = {
+    "geolife" : {
+        "dataloader" : dataset_loader(name='geolife', dataloader = GeolifeDataLoader()),
+        "round_timestamp" : 120,
+        "temporal_window" : 3*60*60,
+        "temporal_lag" : 20*60
+    },
+    "tdrive" : {
+        "dataloader" : dataset_loader(name='tdrive', dataloader = TDriveDataLoader()),
+        "round_timestamp" : 120,
+        "temporal_window" : 3*60*60,
+        "temporal_lag" : 20*60
+    },
+    "gowalla" : {
+        "dataloader" : dataset_loader(name = "gowalla", dataloader = GowallaDataLoader()),
+        "round_timestamp" : 120,
+        "temporal_window" : 3*60*60,
+        "temporal_lag" : 20*60
+    }
 }
 
-dataset_type = "tdrive"
+dataset_type = ""
 
-dataset_df = dataloader_dict[dataset_type].get_dataframe()
+while dataset_type not in list(datasets_params.keys()) :
+    dataset_type = input(f"Please enter a dataset name from the following list : {list(datasets_params.keys())} :\n")
+
+params = datasets_params[dataset_type]
+
+dataset_df = params["dataloader"].get_dataframe()
 
 
 
 #----------------------------------------------------- Processing Data -------------------------------------------------------------------------------------------------------------------
 
 # Round timestamp to the nearest 2 mns
-dataset_df['ts'] = (dataset_df['ts'] // 120).astype('int64') * 120
+round_timestamp = params["round_timestamp"]
+dataset_df['ts'] = (dataset_df['ts'] // round_timestamp).astype('int64') * round_timestamp
 
 # Average the latitude and longitude for each timestamp
 dataset_df = dataset_df.groupby(['uid', 'ts']).agg({'latitude': 'mean', 'longitude': 'mean'}).reset_index()
@@ -51,7 +73,7 @@ dataset_df['geohash'] = dataset_df.apply(lambda x: geohash2.encode(x['latitude']
 
 #---------------------------------------------- Creating Sequences For Model Training -------------------------------------------------------------------------------------------------------------------
 
-def create_sequences(df, temporal_window=3*60*60, temporal_lag=20*60):
+def create_sequences(df, temporal_window = params["temporal_window"], temporal_lag = params["temporal_lag"]):
     sequences = []
     
     def process_group(user_id, group):
@@ -93,4 +115,4 @@ dataset = Dataset_hf.from_pandas(data)
 
 # Save the dataset to disk
 sep = os.sep
-dataset.save_to_disk(f'geo_stage2025{sep}model{sep}data_hf{sep}{dataset_type}')
+dataset.save_to_disk(f'geo_stage2025{sep}pipeline{sep}datasets{sep}data_hf{sep}{dataset_type}')

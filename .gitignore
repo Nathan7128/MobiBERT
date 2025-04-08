@@ -2,11 +2,14 @@
 
 geo_stage2025/data/data_store/local_data/Geolife Trajectories 1.3.zip
 geo_stage2025/data/data_store/local_data/T-drive Taxi Trajectories.zip
+geo_stage2025/data/data_store/local_data/loc-gowalla_totalCheckins.txt.gz
 
 **/data_store/*
 !**/local_data
 
 geo_stage2025/pipeline/datasets/data_hf
+
+geo_stage2025/pipeline/tokenizers/data
 
 # Virtual env
 **/env
