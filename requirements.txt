@@ -12,3 +12,4 @@ transformers==4.51.2
 torch==2.6.0+cu118
 torchaudio==2.6.0+cu118
 torchvision==0.21.0+cu118
+accelerate==1.6.0
