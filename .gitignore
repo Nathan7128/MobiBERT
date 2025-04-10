@@ -11,6 +11,11 @@ geo_stage2025/pipeline/datasets/data_hf
 
 geo_stage2025/pipeline/tokenizers/data
 
+geo_stage2025/pipeline/models
+
+**/wandb
+**/logs
+
 # Virtual env
 **/env
 
