@@ -10,3 +10,6 @@ matplotlib==3.10.1
 tokenizers==0.21.1
 transformers==4.51.2
 accelerate==1.6.0
+torch==2.6.0+cu118
+torchaudio==2.6.0+cu118
+torchvision==0.21.0+cu118
