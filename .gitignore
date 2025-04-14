@@ -7,11 +7,11 @@ geo_stage2025/data/data_store/local_data/loc-gowalla_totalCheckins.txt.gz
 **/data_store/*
 !**/local_data
 
-geo_stage2025/pipeline/datasets/data_hf
+geo_stage2025/pipeline/**/datasets
 
-geo_stage2025/pipeline/tokenizers/data
+geo_stage2025/pipeline/**/tokenizers
 
-geo_stage2025/pipeline/models
+geo_stage2025/pipeline/**/models
 
 **/wandb
 **/logs
