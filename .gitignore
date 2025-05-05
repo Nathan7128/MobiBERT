@@ -10,12 +10,10 @@ geo_stage2025/data/data_store/local_data/loc-gowalla_totalCheckins.txt.gz
 geo_stage2025/pipeline/data
 
 
-geo_stage2025/models_pipeline/1_hugging_face_datasets/data
-geo_stage2025/models_pipeline/2_tokenizers/data
-geo_stage2025/models_pipeline/3_pretraining/models
-geo_stage2025/models_pipeline/4_finetuning/models
-
-**/models_pipeline
+geo_stage2025/models_pipeline/hugging_face_datasets/data
+geo_stage2025/models_pipeline/tokenizers/data
+geo_stage2025/models_pipeline/pretraining/models
+geo_stage2025/models_pipeline/finetuning/models
 
 
 **/mlruns

@@ -111,12 +111,16 @@ class HuggingFaceDataset(ABC):
     
 
     def save(self) :
-        """Save the Hugging Face dataset to a directory that contains all saved datasets.
+        """Save the Hugging Face dataset to a directory that contains all the data related to the used dataset.
         """
         if self._hf_dataset is None :
             self._create_hf_dataset()
         
         self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
+
+
+    def get_dataset_path(self) :
+        return self._dataset_path
 
     
 
