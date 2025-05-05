@@ -1,10 +1,17 @@
+# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# This Python module contains the implementation of all functions used for processing raw trajectory data :
+#   - Trajectory simplification
+#   - Coordinates encoding
+#   - And more...
+# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
 import pandas as pd
 
 import geohash2
 
 import concurrent.futures
 
-import tqdm
+from tqdm import tqdm
 
 
 def round_timestamp(dataframe : pd.DataFrame, timestamp_rounding = 120) -> pd.DataFrame:
@@ -64,7 +71,7 @@ def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3
     # Id of the user for these trajectories
     user_id = user_trajectories["uid"].iloc[0]
 
-    sorted_trajectories = user_trajectories.sort(by = "ts")
+    sorted_trajectories = user_trajectories.sort_values(by = "ts")
 
     # Minimum and maximum timestamp for this user
     min_timestamp = sorted_trajectories["ts"].min()
@@ -83,7 +90,8 @@ def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3
         sequence = sorted_trajectories[sequence_mask]
 
         # Add the created sequence to the list containing all sequences for this user
-        user_sequences.append((user_id, sequence))
+        if len(sequence) > 0 :
+            user_sequences.append((user_id, sequence))
 
     return user_sequences
 
@@ -127,10 +135,7 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
             for future in tqdm(concurrent.futures.as_completed(tasks_list), total = len(tasks_list), desc="Creating sequences"):
                 user_sequences = future.result()
                 # Add the sequences (if they are not empty) created for the iterated user to the list of all sequences
-                if len(user_sequences[1]) > 0 :
-                    user_sequences[1].drop('uid', axis=1, inplace=True)
-                    user_sequences[1].reset_index(drop=True)
-                    all_sequences.extend(user_sequences)
+                all_sequences.extend(user_sequences)
 
     # b) Create sequences without parallel processing
     else :
@@ -138,10 +143,7 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
         for user_id, user_trajectories in tqdm(dataframe.groupby("uid"), total = dataframe["uid"].nunique(), desc="Creating sequences"):
             # Sequences created for the current user
             user_sequences = _create_user_sequences(user_trajectories = user_trajectories)
-            if len(user_sequences[1]) > 0 :
-                user_sequences[1].drop('uid', axis=1, inplace=True)
-                user_sequences[1].reset_index(drop=True)
-                all_sequences.extend(user_sequences)
+            all_sequences.extend(user_sequences)
 
 
     # 2) Creation of the dataframe that will be ready to be convert into a Hugging Face dataset
@@ -149,6 +151,8 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
     sequence_dict_list = []
 
     for sequence in all_sequences :
+        sequence[1].drop('uid', axis=1, inplace=True)
+        sequence[1].reset_index(drop=True)
         sequence_dict_list.append({
             "label" : sequence[0],
             "text" : " ".join(sequence[1]['geohash'].to_list()),

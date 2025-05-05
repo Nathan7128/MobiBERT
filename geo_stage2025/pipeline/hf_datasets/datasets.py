@@ -1,29 +1,55 @@
 import pandas as pd
 
-from geo_stage2025.data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
-from geo_stage2025.data.datasets.dataset import Dataset
+import sys
+sys.path.append("geo_stage2025")
+
+from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
+from data.datasets.dataset import Dataset
 
 from datasets import Dataset as hugging_face_dataset
 
 from abc import ABC, abstractmethod
 
-from trajectory_processors import round_timestamp, geohash_encode, create_sequences
+import os
+
+from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
 
 
 class HuggingFaceDataset(ABC):
-    def __init__(self):
+
+    def __init__(self, dataset_name : str):
+        """Class that implements a Hugging Face dataset associated with a trajectory dataset (Geolife, Gowalla, etc.).
+
+        Each instance of this class allows retrieving the Pandas dataframe corresponding to the initial trajectory data,
+        the dataframe of processed data (spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
+        and the Hugging Face dataset version of the processed data.
+        This Hugging Face dataset aims to be used by a Deep Learning model (encoder).
+
+        Args:
+                dataset_name (str): Name of the Hugging Face dataset used for storage.
+        """
         # Initial trajectory dataframe before processing it to create its Hugging Face version
-        self.__initial_dataframe = None
+        self._initial_dataframe = None
         # Processed trajectory dataframe ready to be transform to a Hugging Face dataset
-        self.__processed_dataframe = None
+        self._processed_dataframe = None
         # Hugging Face dataset that contains sequences that will be used as input of DL models
-        self.__hf_dataset = None
+        self._hf_dataset = None
+
+        # Path where the Hugging Face datasets are stored
+        current_file = os.path.dirname(__file__)
+        self._data_path = os.path.join(os.path.dirname(current_file), "data")
+        # Path where the current dataset is stored
+        self._dataset_path = os.path.join(self._data_path, dataset_name, "hg_dataset")
+
+        if os.path.exists(self._dataset_path) :
+            # Load the saved dataset
+            self._hf_dataset = hugging_face_dataset.load_from_disk(self._dataset_path)
 
 
     @abstractmethod
-    def __load_data(self):
-        """Load a dataframe containing organized trajectory data from a trajectory dataset (Geolife, Gowalla, etc.).
+    def _load_data(self):
+        """Load a dataframe containing organized trajectory data from a trajectory dataset.
 
         The trajectory data must include the following columns:
             - Timestamp: "ts"
@@ -31,75 +57,117 @@ class HuggingFaceDataset(ABC):
             - Latitude: "latitude"
             - Longitude: "longitude"
         """
-        raise NotImplementedError("load_data must be initialized!")
+        print("\nDATA LOADING...\n")
     
 
     @abstractmethod
-    def __process_data(self):
+    def _process_data(self):
         """Process the initial trajectory data by simplifying trajectories, creating sequences (time series) usable for the model, etc.
 
         The processed dataframe is ready to be transform to its Hugging Face version.
         """
-        raise NotImplementedError("process_data must be initialized!")
+        if self._initial_dataframe is None :
+            self._load_data()
+
+        print("\nDATA PROCESSING...\n")
     
 
-    def __create_hf_dataset(self):
+    def _create_hf_dataset(self):
         """Transform a Pandas dataframe that contains processed trajectories (time series) to a Hugging Face dataset.
         """
-        self.__hf_dataset = hugging_face_dataset.from_pandas(self.__processed_dataframe)
+        if self._processed_dataframe is None :
+            self._process_data()
+
+        print("\nCREATING HUGGING FACE DATASET...\n")
+
+        self._hf_dataset = hugging_face_dataset.from_pandas(self._processed_dataframe)
     
 
     def get_initial_dataframe(self) -> pd.DataFrame:
         """Return the Pandas dataframe that contains the initial trajectory data before processing.
         """
-        return self.__initial_dataframe
+        if self._initial_dataframe is None :
+            self._load_data()
+
+        return self._initial_dataframe
     
 
     def get_processed_dataframe(self) -> pd.DataFrame:
         """Return the Pandas dataframe that contains the processed data, which is ready to be transform to its Hugging Face dataset version.
         """
-        return self.__processed_dataframe
+        if self._processed_dataframe is None :
+            self._process_data()
+        
+        return self._processed_dataframe
     
 
     def get_hf_dataset(self) -> hugging_face_dataset:
         """Return the Hugging Face dataset that contains processed trajectory data.
         """
-        return self.__hf_dataset
+        if self._hf_dataset is None :
+            self._create_hf_dataset()
+        
+        return self._hf_dataset
     
 
-    # def save_hg_dataset(self):
+    def save(self) :
+        """Save the Hugging Face dataset to a directory that contains all saved datasets.
+        """
+        if self._hf_dataset is None :
+            self._create_hf_dataset()
+        
+        self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
 
     
-
 
 class GeolifeHFDataset(HuggingFaceDataset):
-    def __load_data(self):
-        dataloader = GeolifeDataLoader()
-        trajectory_dataframe = dataloader.get_dataframe()
-        return trajectory_dataframe
+
+    def __init__(self, dataset_name : str = "geolife"):
+        super().__init__(dataset_name = dataset_name)
+
     
-    def __process_data(self):
-        processed_trajectories = round_timestamp(dataframe = self.__initial_dataframe, timestamp_rounding = 120)
+    def _load_data(self):
+        super()._load_data()
+
+        dataloader = Dataset(name='geolife', dataloader = GeolifeDataLoader())
+        trajectory_dataframe = dataloader.get_dataframe()
+        self._initial_dataframe = trajectory_dataframe
+    
+
+    def _process_data(self):
+        super()._process_data()
+
+        processed_trajectories = round_timestamp(dataframe = self._initial_dataframe, timestamp_rounding = 120)
 
         processed_trajectories = geohash_encode(dataframe = processed_trajectories, encoding_precision = 8)
 
         processed_trajectories = create_sequences(processed_trajectories, temporal_window = 3*60*60, temporal_lag = 20*60, use_threading = True)
 
-        self.__processed_dataframe = processed_trajectories
+        self._processed_dataframe = processed_trajectories
 
 
 
 class GowallaHFDataset(HuggingFaceDataset):
-    def __load_data(self):
-        dataloader = GowallaDataLoader()
+
+    def __init__(self, dataset_name : str = "gowalla"):
+        super().__init__(dataset_name = dataset_name)
+
+
+    def _load_data(self):
+        super()._load_data()
+
+        dataloader = Dataset(name = "gowalla", dataloader = GowallaDataLoader())
         trajectory_dataframe = dataloader.get_dataframe()
-        return trajectory_dataframe
+        self._initial_dataframe = trajectory_dataframe
     
-    def __process_data(self):
-        processed_trajectories = round_timestamp(dataframe = self.__initial_dataframe, timestamp_rounding = 120)
+    
+    def _process_data(self):
+        super()._process_data()
+
+        processed_trajectories = round_timestamp(dataframe = self._initial_dataframe, timestamp_rounding = 120)
 
         processed_trajectories = geohash_encode(dataframe = processed_trajectories, encoding_precision = 8)
 
         processed_trajectories = create_sequences(processed_trajectories, temporal_window = 3*60*60, temporal_lag = 20*60, use_threading = False)
 
-        self.__processed_dataframe = processed_trajectories
+        self._processed_dataframe = processed_trajectories
