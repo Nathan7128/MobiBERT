@@ -78,6 +78,8 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
     
     def _initialize(self):
+        super()._initialize()
+        
         # Initialize the tokenization algorithm
         BPE_tokenizer = ByteLevelBPETokenizer()
 
@@ -120,6 +122,8 @@ class DebertaTrajTokenizer(TrajTokenizer) :
 
     
     def _initialize(self):
+        super()._initialize()
+
         # Initialize the tokenization algorithm
         BPE_tokenizer = ByteLevelBPETokenizer()
 

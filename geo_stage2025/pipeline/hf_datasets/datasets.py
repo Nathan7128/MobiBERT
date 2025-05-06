@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 
 import os
 import shutil
+import time
 
 from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
@@ -123,11 +124,13 @@ class HuggingFaceDataset(ABC):
         if self._hf_dataset is None :
             self._create_hf_dataset()
 
-        # Delete the Hugging Face dataset from the directory if it exists
-        if os.path.exists(self._dataset_path) :
-            shutil.rmtree(self._dataset_path)
+        # Save the dataset : exception if it already exists
+        try :        
+            self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
+
+        except PermissionError :
+            print(f"Error : this Hugging Face dataset already exists : {self._dataset_path}")
         
-        self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
 
 
     def get_dataset_path(self) :
