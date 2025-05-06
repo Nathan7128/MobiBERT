@@ -11,6 +11,7 @@ from datasets import Dataset as hugging_face_dataset
 from abc import ABC, abstractmethod
 
 import os
+import shutil
 
 from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
@@ -66,6 +67,7 @@ class HuggingFaceDataset(ABC):
 
         The processed dataframe is ready to be transform to its Hugging Face version.
         """
+        # Load the initial data if it doesn't exist
         if self._initial_dataframe is None :
             self._load_data()
 
@@ -75,6 +77,7 @@ class HuggingFaceDataset(ABC):
     def _create_hf_dataset(self):
         """Transform a Pandas dataframe that contains processed trajectories (time series) to a Hugging Face dataset.
         """
+        # Process the initial data if necessary
         if self._processed_dataframe is None :
             self._process_data()
 
@@ -86,6 +89,7 @@ class HuggingFaceDataset(ABC):
     def get_initial_dataframe(self) -> pd.DataFrame:
         """Return the Pandas dataframe that contains the initial trajectory data before processing.
         """
+        # Load the initial data if it doesn't exist
         if self._initial_dataframe is None :
             self._load_data()
 
@@ -95,6 +99,7 @@ class HuggingFaceDataset(ABC):
     def get_processed_dataframe(self) -> pd.DataFrame:
         """Return the Pandas dataframe that contains the processed data, which is ready to be transform to its Hugging Face dataset version.
         """
+        # Process the initial data if necessary
         if self._processed_dataframe is None :
             self._process_data()
         
@@ -104,6 +109,7 @@ class HuggingFaceDataset(ABC):
     def get_hf_dataset(self) -> hugging_face_dataset:
         """Return the Hugging Face dataset that contains processed trajectory data.
         """
+        # Create the Hugging Face dataset if it doesn't exist
         if self._hf_dataset is None :
             self._create_hf_dataset()
         
@@ -113,13 +119,23 @@ class HuggingFaceDataset(ABC):
     def save(self) :
         """Save the Hugging Face dataset to a directory that contains all the data related to the used dataset.
         """
+        # Create the Hugging Face dataset if it doesn't exist
         if self._hf_dataset is None :
             self._create_hf_dataset()
+
+        # Delete the Hugging Face dataset from the directory if it exists
+        if os.path.exists(self._dataset_path) :
+            shutil.rmtree(self._dataset_path)
         
         self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
 
 
     def get_dataset_path(self) :
+        """_summary_
+
+        Returns:
+            _type_: _description_
+        """
         return self._dataset_path
 
     

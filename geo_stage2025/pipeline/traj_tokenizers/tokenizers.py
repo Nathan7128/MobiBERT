@@ -12,7 +12,7 @@ from tokenizers.processors import BertProcessing
 
 from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFast
 
-from utils import batch_iterator
+from pipeline.traj_tokenizers.utils import batch_iterator
 
 
 
@@ -50,7 +50,7 @@ class TrajTokenizer(ABC) :
         This method must be implemented in subclasses of TrajTokenizer, as the tokenizer architecture depends on
         the tokenization algorithm, special tokens, post-processing method, and other components.
         """
-        pass
+        print("\nINITIALIZING TOKENIZER...\n")
 
 
     def get_tokenizer(self) :
