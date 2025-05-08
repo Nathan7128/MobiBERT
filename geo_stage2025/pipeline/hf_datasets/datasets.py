@@ -32,11 +32,11 @@ class HuggingFaceDataset(ABC):
                 dataset_name (str): Name of the Hugging Face dataset used for storage.
         """
         # Initial trajectory dataframe before processing it to create its Hugging Face version
-        self._initial_dataframe = None
+        self._initial_dataframe : pd.DataFrame = None
         # Processed trajectory dataframe ready to be transform to a Hugging Face dataset
-        self._processed_dataframe = None
+        self._processed_dataframe : pd.DataFrame = None
         # Hugging Face dataset that contains sequences that will be used as input of DL models
-        self._hf_dataset = None
+        self._hf_dataset : Dataset = None
 
         # Path where the Hugging Face datasets are stored
         current_file = os.path.dirname(__file__)

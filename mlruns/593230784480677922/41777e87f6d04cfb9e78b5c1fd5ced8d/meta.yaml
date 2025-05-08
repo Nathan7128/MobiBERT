@@ -1,0 +1,16 @@
+artifact_uri: file:c:/Users/Nathan/Documents/GitHub/stage2025/geo_stage2025/models_pipeline/4_finetuning/../../../mlruns/593230784480677922/41777e87f6d04cfb9e78b5c1fd5ced8d/artifacts
+deleted_time: 1745958382640
+end_time: 1745958354526
+entry_point_name: ''
+experiment_id: '593230784480677922'
+lifecycle_stage: deleted
+run_id: 41777e87f6d04cfb9e78b5c1fd5ced8d
+run_name: deberta
+run_uuid: 41777e87f6d04cfb9e78b5c1fd5ced8d
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1745958353767
+status: 4
+tags: []
+user_id: Nathan

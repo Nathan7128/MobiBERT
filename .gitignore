@@ -16,7 +16,7 @@ geo_stage2025/models_pipeline/pretraining/models
 geo_stage2025/models_pipeline/finetuning/models
 
 
-**/mlruns
+# **/mlruns
 **/logs
 
 # Virtual env

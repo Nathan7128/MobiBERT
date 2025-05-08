@@ -10,7 +10,7 @@ from abc import ABC, abstractmethod
 from tokenizers import ByteLevelBPETokenizer
 from tokenizers.processors import BertProcessing
 
-from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFast
+from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFast, PreTrainedTokenizerBase
 
 from pipeline.traj_tokenizers.utils import batch_iterator
 
@@ -29,7 +29,7 @@ class TrajTokenizer(ABC) :
             hf_dataset (HuggingFaceDataset): Hugging Face dataset used to train the tokenizer.
         """
         # Final tokenizer
-        self._tokenizer = None
+        self._tokenizer : PreTrainedTokenizerBase = None
 
         # Path to the specified dataset
         dataset_path = os.path.dirname(hf_dataset.get_dataset_path())

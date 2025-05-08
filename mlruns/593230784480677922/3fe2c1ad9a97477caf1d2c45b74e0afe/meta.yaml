@@ -1,0 +1,15 @@
+artifact_uri: file:c:/Users/Nathan/Documents/GitHub/stage2025/geo_stage2025/models_pipeline/4_finetuning/../../../mlruns/593230784480677922/3fe2c1ad9a97477caf1d2c45b74e0afe/artifacts
+end_time: 1745958074181
+entry_point_name: ''
+experiment_id: '593230784480677922'
+lifecycle_stage: active
+run_id: 3fe2c1ad9a97477caf1d2c45b74e0afe
+run_name: roberta_6AttBlocks
+run_uuid: 3fe2c1ad9a97477caf1d2c45b74e0afe
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1745957665275
+status: 3
+tags: []
+user_id: Nathan
