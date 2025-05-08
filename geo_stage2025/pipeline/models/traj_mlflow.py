@@ -1,5 +1,6 @@
 from transformers.integrations.integration_utils import MLflowCallback
 from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
+from transformers.trainer import Trainer
 
 import torch
 
@@ -123,9 +124,11 @@ class CustomMLflowCallbacks(MLflowCallback) :
             
 
 class MLflowTracker() :
-    def __init__(self, model_params : list[str] = None, tracking_metrics : list[str] = None, system_metrics = True,
-                 evaluation_metrics : list[str] = None, tracking_name : str = None):
-        self._callback = CustomMLflowCallbacks(model_params = model_params, tracking_metrics = tracking_metrics)
-        self._model_params = model_params
-        self._tracking_metrics = tracking_metrics
+    def __init__(self, system_metrics = True, evaluation_metrics : list[str] = None, tracking_name : str = None):
         self._evaluation_metrics = evaluation_metrics
+        self._tracking_name = tracking_name
+
+
+    
+
+

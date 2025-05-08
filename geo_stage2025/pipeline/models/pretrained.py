@@ -2,10 +2,11 @@ from abc import ABC, abstractmethod
 
 from hf_datasets.datasets import HuggingFaceDataset
 from traj_tokenizers.tokenizers import TrajTokenizer
-from traj_mlflow import MLflowTracker
+from traj_mlflow import MLflowTracker, CustomMLflowCallbacks
 
 from transformers import RobertaConfig, DebertaConfig, DebertaForMaskedLM, PreTrainedModel
 from transformers.trainer import Trainer
+from transformers.integrations.integration_utils import MLflowCallback
 
 mlflow_evaluation_metrics = ["train_runtime", "epoch_runtime"]
 """List of metrics to log with MLflow after training."""
@@ -26,29 +27,35 @@ class TrajModel(ABC):
     def configModel(self):
         pass
 
+    
+    @abstractmethod
+    def configTraining(self):
+        pass
+
 
     def configMLflow(self, exclude_params : list[str] = None, track_loss = True, system_metrics = True,
                      evaluation_metrics : list[str] = None):
+        if self._trainer is None :
+            raise ValueError('Error : you must configure the training of your model ("configTraining" method) before configuring MLflow.')
+
         for params in exclude_params :
             if params not in self._model_params :
                 raise ValueError(f"Error : {params} is not included in the model's parameters : {list(self._model_params.keys())}")
             
         for evaluation_metric in evaluation_metrics:
             if evaluation_metric not in mlflow_evaluation_metrics :
-                raise ValueError(f"Error : {evaluation_metric} is not included in the evaluation metrics : {mlflow_evaluation_metrics}")
+                raise ValueError(f"Error : {evaluation_metric} is not among the available evaluation metrics : {mlflow_evaluation_metrics}")
             
         mlflow_model_params = [param for param in self._model_params if param not in exclude_params]
             
         loss = "loss" if track_loss else None
 
-        self._mlflow_tracker = MLflowTracker(model_params = mlflow_model_params, tracking_metrics = loss, system_metrics = system_metrics,
-                                             evaluation_metrics = evaluation_metrics, tracking_name = self._name)
-        self._trainer.args
+        mlflow_callback = CustomMLflowCallbacks(model_params = mlflow_model_params, tracking_metrics = loss)
 
-    
-    @abstractmethod
-    def configTraining(self):
-        pass
+        self._trainer.remove_callback(MLflowCallback)
+        self._trainer.add_callback(mlflow_callback)
+
+        self._mlflow_tracker = MLflowTracker(system_metrics = system_metrics, evaluation_metrics = evaluation_metrics, tracking_name = self._name)
 
 
     def train(self):
