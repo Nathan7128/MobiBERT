@@ -1,19 +1,19 @@
-import pandas as pd
+import os
 
 import sys
 sys.path.append("geo_stage2025")
 
-from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
-from data.datasets.dataset import Dataset
+from abc import ABC, abstractmethod
+
+import pandas as pd
 
 from datasets import Dataset as hugging_face_dataset
 
-from abc import ABC, abstractmethod
 
-import os
-import shutil
-import time
+from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
+from data.datasets.dataset import Dataset
 
+from pipeline.utils import library_data_path
 from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
 
@@ -38,11 +38,8 @@ class HuggingFaceDataset(ABC):
         # Hugging Face dataset that contains sequences that will be used as input of DL models
         self._hf_dataset : Dataset = None
 
-        # Path where the Hugging Face datasets are stored
-        current_file = os.path.dirname(__file__)
-        self._data_path = os.path.join(os.path.dirname(current_file), "data")
         # Path where the current dataset is stored
-        self._dataset_path = os.path.join(self._data_path, dataset_name, "hg_dataset")
+        self._dataset_path = os.path.join(library_data_path, dataset_name, "hg_dataset")
 
         if os.path.exists(self._dataset_path) :
             # Load the saved dataset

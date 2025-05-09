@@ -2,6 +2,8 @@ from transformers.integrations.integration_utils import MLflowCallback
 from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
 from transformers.trainer import Trainer
 
+import mlflow
+
 import torch
 
 import packaging.version
@@ -10,8 +12,7 @@ import json
 
 import os
 
-from typing import List, Optional, Literal
-
+import subprocess, signal
 
 
 class CustomMLflowCallbacks(MLflowCallback) :
@@ -124,11 +125,78 @@ class CustomMLflowCallbacks(MLflowCallback) :
             
 
 class MLflowTracker() :
-    def __init__(self, system_metrics = True, evaluation_metrics : list[str] = None, tracking_name : str = None):
-        self._evaluation_metrics = evaluation_metrics
+    def __init__(self, trainer : Trainer, model_params : list[str], tracking_metrics : list[str],
+                 system_metrics = True, tracking_name : str = None):
+        self._trainer = trainer
+        self._model_params = model_params
+        self._tracking_metrics = tracking_metrics
+        self._callback = CustomMLflowCallbacks(model_params = model_params, tracking_metrics = tracking_metrics)
+        self._system_metrics = system_metrics
         self._tracking_name = tracking_name
+        self._port = None
 
+
+    def setup(self, experiment_name : str, tracking_data_path : str, port : str = "8080") :
+        self._tracking_data_path = tracking_data_path
+        self._port = port
+
+        self._trainer.remove_callback(MLflowCallback)
+        self._trainer.add_callback(self._callback)
+
+        mlflow.set_tracking_uri(uri = tracking_data_path)
+
+        mlflow.set_experiment(experiment_name = experiment_name)
+
+
+    def _run_ui(self) :
+        if (self._tracking_data_path is None) or (self._port is None) :
+            raise ValueError('Error : MLflow tracking is not set up, please call the "setup" method !')
+
+        print("\nLAUNCHING THE MLFLOW UI...\n")
+        subprocess.Popen([
+            "mlflow", "server",
+            "--host", "127.0.0.1",
+            "--port", self._port,
+            "--backend-store-uri", self._tracking_data_path
+        ])
+        print(f"\nPLEASE ACCESS THE MLFLOW UI AT: http://127.0.0.1:{self._port}\n")
+
+
+    def train(self) :
+        self._run_ui()
+
+        with mlflow.start_run(run_name = self._tracking_name, log_system_metrics = self._system_metrics) :
+            training = self._trainer.train()
+
+            if self._system_metrics :
+                mlflow.log_metrics({
+                    "train_runtime" : training.metrics["train_runtime"],
+                    "epoch_runtime" : training.metrics["train_runtime"]/training.metrics["epoch"],
+                })
 
     
+    def _kill_ui(self) :
+        # Attempt to run netstat to list active network connections and find the process ID (PID) bound to the target port
+        try:
+            result = subprocess.check_output(f'netstat -ano | findstr :{self._port}', shell=True)
+            lines = result.decode().splitlines()
 
+        # Iterate over each matching line to find a PID bound to the correct port
+            for line in lines:
+                parts = line.strip().split()
+                # Ensure the line contains enough elements and matches the expected port
+                if len(parts) >= 5 and parts[3].endswith(f':{self._port}'):
+                    pid = int(parts[-1]) # PID is the last column
+                    print(f"MLflow UI found on port {self._port} (PID: {pid}), stopping...")
 
+                    # Send SIGTERM to gracefully stop the process
+                    os.kill(pid, signal.SIGTERM)
+                    print("MLflow UI has been stopped.")
+                    return
+
+            # If no matching process is found
+            print(f"No process found on port {self._port}.")
+
+        # Handle case where netstat returns nothing (e.g., no connection on that port)
+        except subprocess.CalledProcessError:
+            print(f"No active connection found on port {self._port}.")

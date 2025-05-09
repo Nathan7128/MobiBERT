@@ -14,6 +14,7 @@ import concurrent.futures
 from tqdm import tqdm
 
 
+
 def round_timestamp(dataframe : pd.DataFrame, timestamp_rounding = 120) -> pd.DataFrame:
     """Simplify the locations for each user: this allows removing locations that are temporaly close (based on a selected time precision)
     in order to reduce the number of locations and thus the amount of data.
