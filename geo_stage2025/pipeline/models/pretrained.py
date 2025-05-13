@@ -1,96 +1,254 @@
 from abc import ABC, abstractmethod
 
+import sys
+sys.path.append("geo_stage2025")
+
 import os
 
-from transformers import (RobertaConfig, DebertaConfig, DebertaForMaskedLM, PreTrainedModel, DataCollatorForLanguageModeling,
+from transformers import (RobertaConfig, DebertaConfig, RobertaForMaskedLM, DebertaForMaskedLM, PreTrainedModel, DataCollatorForLanguageModeling,
                           TrainingArguments)
 from transformers.trainer import Trainer
 
-
-from hf_datasets.datasets import HuggingFaceDataset
-from traj_tokenizers.tokenizers import TrajTokenizer
-from traj_mlflow import MLflowTracker
-from traj_metrics import TrajMetric
-from utils import models_path, model_checkpoints_path, tokenize_dataset
+from datasets import Dataset
 
 
+from pipeline.utils import mlfow_data_path
+from pipeline.hf_datasets.datasets import HuggingFaceDataset
+from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
+from pipeline.models.traj_mlflow import MLflowTracker
+from pipeline.models.utils import models_path, model_checkpoints_path
 
-class TrajModel(ABC):
-    def __init__(self, model_name : str = None, training_dataset : HuggingFaceDataset = None, tokenizer : TrajTokenizer = None):
+
+
+class TrajPreTrainedModel(ABC):
+
+    def __init__(self, model_name : str, training_dataset : HuggingFaceDataset, tokenizer : TrajTokenizer):
+        """Class that modelize a Hugging Face pre-trained model used for trajectory data processing.
+
+        The pre-training technic used is the Masked Langage Modeling, issu from self-supervised learning.  
+        This class allows to implement several various model architectures with different hyperparameters (e.g., Roberta, Deberta, etc.).  
+        The models can be saved and retrieved (after be trained) in the library data storage thanks to its "model_name".  
+        Before training your model, you should configure its architecture using "config_model" method
+        and its training using "config_training".  
+        Optionally, you can also configure a tracker UI for your model training, such as MLflow ("config_mlflow" method).
+
+        Args:
+            model_name (str): Name used to store the model in the local library data storage
+            training_dataset (HuggingFaceDataset): Dataset used to train the model. The input data should not be processed (padded, truncated, etc.).
+                In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model.
+            tokenizer (TrajTokenizer): Tokenizer used to process the data before used them for model training.
+        """
+        # Name of the model used to store it in the pre-trained models folder.
         self._name = model_name
+        # Path to the pre-trained models directory
+        self._model_path = os.path.join(models_path, "pretrained_models", model_name)
+
+        # "Raw" Hugging Face dataset used to train the model
         self._training_dataset = training_dataset.get_hf_dataset()
-        self._processed_training_dataset = None
-        self._tokenizer = tokenizer.get_tokenizer()
+        # Processed Hugging Face dataset, ready to be used by the model
+        self._processed_training_dataset : Dataset = None
+        # Tokenizer used to preprocess the dataset
+        self._tokenizer = tokenizer
+
+        # Key model paremeters (only those configurable by the user)
         self._model_params : dict[str] = None
+        # Model architecture
         self._model : PreTrainedModel = None
+        # Hugging Face Trainer used for model training and saving
         self._trainer : Trainer = None
+
+        # MLflowTracker instance, used to track model training
         self._mlflow_tracker : MLflowTracker = None
 
-        self._model_path = os.path.join(models_path, "pretrained_models", model_name)
+
+    @abstractmethod
+    def _process_data(self):
+        """Pre-process the Hugging Face dataset (e.g., truncation, padding, etc.) before model training.
+        """
+        pass
     
 
+    @abstractmethod
     def config_model(self):
+        """Configure model parameters (and hyperparameters) and create its architecture.
+        """
         pass
 
     
     @abstractmethod
     def config_training(self):
-        pass
+        """Configure the training parameters, call the "_process_data" method and create the Hugging Face Trainer instance for model training.
+        """
+        if self._model is None :
+            raise ValueError("")
 
 
-    def config_mlflow(self, exclude_params : list[str] = None, track_loss = True, system_metrics = True):
+    def config_mlflow(self, exclude_params : list[str] = [], track_loss = True, system_metrics = True):
+        """Configure and create an MLflow tracker to be used during model training.
+
+        Args:
+            exclude_params (list[str], optional): List of model parameters to exlude from the model configuration.
+                Please call the "get_model_params" method to view the available model parameters. Defaults to [].
+            track_loss (bool, optional): Whether to track the loss during  model training. Defaults to True.
+            system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
+                during model training. Defaults to True.
+        """
         if self._trainer is None :
             raise ValueError('Error : you must configure the training of your model ("config_training" method) before configuring MLflow.')
 
+        # Check whether the elements of exclude_params are included in the available model parameters
         for params in exclude_params :
             if params not in self._model_params :
                 raise ValueError(f"Error : {params} is not included in the model's parameters : {list(self._model_params.keys())}")
-            
+
+        # Exclude the specified parameters
         mlflow_model_params = [param for param in self._model_params if param not in exclude_params]
-            
+
         loss = "loss" if track_loss else None
 
+        # Create and set up the MLflowTracker instance with the configuration specified by the user
         self._mlflow_tracker = MLflowTracker(trainer = self._trainer, model_params = mlflow_model_params, tracking_metrics = loss,
                                              system_metrics = system_metrics, tracking_name = self._name)
-        
-        current_file = os.path.dirname(__file__)
-        mlflow_path = os.path.join(os.path.dirname(current_file), "data", "mlflow_data")
-        
-        self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlflow_path, port = "8080")
+        self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlfow_data_path,
+                                   host = "127.0.0.1", port = "8080")
 
 
     def train(self):
-        pass
+        """Train the model based on the specified tracking method (e.g., no tracking, MLflow, W&B, etc.).
+        """
+        if self._trainer is None :
+            raise ValueError('Error : you must configure the training of your model!')
+        
+        # Specified tracking method
+        trainer_report = self._trainer.args.report_to
+
+        # MLflow tracking
+        if "mlflow" in trainer_report:
+            if self._mlflow_tracker is None :
+                raise ValueError("Error : you must configure MLflow before training your model!")
+            self._mlflow_tracker.train()
+
+        # No tracking
+        else:
+            self._trainer.train()
+
+
+    def save_model(self):
+        """Save the model to the local pre-trained models directory.
+
+        The model is saved with the Hugging Face "save_model" function and can
+        be retrieved using the specified "model_name" from the local data storage.
+        """
+        if self._trainer is None :
+            raise ValueError("Error : you must configure the Trainer of your model before saving it!")
+        
+        self._trainer.save_model(output_dir = self._model_path)
     
 
     def get_model_params(self) :
+        """Return a dictionary containing the specified model parameters.
+        """
+        if self._model_params is None :
+            raise ValueError("Error : your model is not configured!")
+        
         return self._model_params
 
 
     def get_model(self) :
+        """Return the model architecture (Hugging Face PreTrainedModel instance).
+        """
+        if self._model_params is None :
+            raise ValueError("Error : your model is not configured!")
+        
         return self._model
 
 
 
-class TrajDeberta(TrajModel) :
-    def __init__(self, training_dataset, tokenizer):
-        super().__init__(training_dataset, tokenizer)
+class TrajPreTrainedDeberta(TrajPreTrainedModel) :
+    def __init__(self, model_name : str = None, training_dataset = None, tokenizer = None):
+        super().__init__(model_name, training_dataset, tokenizer)
+
+    
+    def _process_data(self):
+        self._processed_training_dataset = self._tokenizer.tokenize_dataset(dataset = self._training_dataset)
 
 
-    def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768) :
+    def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
+        # Create a dictionary containing the function's parameters
         model_params = locals().copy()
         model_params.pop("self")
         self._model_params = model_params
 
+        # Create a Hugging Face model configuration instance
         config = DebertaConfig(**model_params)
-        config.vocab_size = len(self._tokenizer.get_vocab())
+        # Set the vocabulary size based on the tokenizer
+        config.vocab_size = len(self._tokenizer.get_tokenizer().get_vocab())
+        # Create the PreTrainedModel instance
         self._model = DebertaForMaskedLM(config = config)
 
     
-    def config_training(self, use_mlflow = True, mlm_probability = 0.15, nb_epochs = 2, batch_size = 32, metrics = list[TrajMetric]):
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer, mlm = True,
+    def config_training(self, use_mlflow = True, mlm_probability = 0.15, nb_epochs = 2, batch_size = 32):
+        super().config_training()
+
+        # Data Collator instance for Masked Language Modeling
+        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_tokenizer(), mlm = True,
                                                         mlm_probability = mlm_probability)
         
+        # Configure the traning arguments used to create the Trainer instance
+        training_args = TrainingArguments(
+            output_dir = model_checkpoints_path,
+            overwrite_output_dir = True,
+            num_train_epochs = nb_epochs,
+            per_device_eval_batch_size = batch_size,
+            save_steps = 2000,
+            save_total_limit = 20,
+            prediction_loss_only = True,
+            fp16 = True,
+            report_to = "mlflow" if use_mlflow else None,
+        )
+
+        # Preprocess the dataset before passing it to the model Trainer
+        self._process_data()
+
+        # Create the model Trainer instance
+        self._trainer = Trainer(model = self._model,
+                                args = training_args,
+                                data_collator = data_collator,
+                                train_dataset = self._processed_training_dataset)
+
+
+
+class TrajPreTrainedRoberta(TrajPreTrainedModel) :
+    def __init__(self, model_name : str = None, training_dataset = None, tokenizer = None):
+        super().__init__(model_name, training_dataset, tokenizer)
+
+    
+    def _process_data(self):
+        self._processed_training_dataset = self._tokenizer.tokenize_dataset(dataset = self._training_dataset)
+
+
+    def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
+        # Create a dictionary containing the function's parameters
+        model_params = locals().copy()
+        model_params.pop("self")
+        self._model_params = model_params
+
+        # Create a Hugging Face model configuration instance
+        config = RobertaConfig(**model_params)
+        # Set the vocabulary size based on the tokenizer
+        config.vocab_size = len(self._tokenizer.get_tokenizer().get_vocab())
+        # Create the PreTrainedModel instance
+        self._model = RobertaForMaskedLM(config = config)
+
+    
+    def config_training(self, use_mlflow = True, mlm_probability = 0.15, nb_epochs = 2, batch_size = 32):
+        super().config_training()
+
+        # Data Collator instance for Masked Language Modeling
+        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_tokenizer(), mlm = True,
+                                                        mlm_probability = mlm_probability)
+        
+        # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
             output_dir = model_checkpoints_path,
             overwrite_output_dir = True,
@@ -102,7 +260,11 @@ class TrajDeberta(TrajModel) :
             report_to = "mlflow" if use_mlflow else None,
         )
 
+        # Preprocess the dataset before passing it to the model Trainer
+        self._process_data()
+
+        # Create the model Trainer instance
         self._trainer = Trainer(model = self._model,
                                 args = training_args,
                                 data_collator = data_collator,
-                                train_dataset = tokenize_dataset(self._training_dataset))
+                                train_dataset = self._processed_training_dataset)

@@ -1,7 +1,3 @@
-from transformers.integrations.integration_utils import MLflowCallback
-from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
-from transformers.trainer import Trainer
-
 import mlflow
 
 import torch
@@ -12,11 +8,80 @@ import json
 
 import os
 
-import subprocess, signal
+import subprocess, signal, socket
+
+from transformers.integrations.integration_utils import MLflowCallback
+from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
+from transformers.trainer import Trainer
+
+
+
+def _is_port_available(host = "127.0.0.1", port = 8080):
+    """Check whether a specified port is available.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex((host, port)) != 0
+
+
+def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8080"):
+    """Launch the MLflow UI on a local adress.
+
+    Args:
+        tracking_data_path (str, optional): Local MLflow data directory where tracking data is stored. Defaults to None.
+        host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
+        port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
+    """
+    if not _is_port_available(port = int(port)):
+        raise ConnectionError(f"Error : MLflow UI not started, this port {port} is already in use.")
+    
+    print("\nLAUNCHING THE MLFLOW UI...\n")
+    subprocess.Popen([
+        "mlflow", "server",
+        "--host", host,
+        "--port", port,
+        "--backend-store-uri", f"file:/{tracking_data_path}"
+    ])
+    print(f"\nPLEASE ACCESS THE MLFLOW UI AT: http://{host}:{port}\n")
+
+    
+def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
+    """Close all local servers associated with an MLflow UI based on a host adress and a port number.
+
+    Args:
+        host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
+        port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
+    """
+    # Attempt to run netstat to list active network connections and find the process ID (PID) bound to the target port
+    if _is_port_available(host = host, port = int(port)):
+        raise ConnectionError(f"Error : this port is available and don't host an MLflow UI.")
+
+    result = subprocess.check_output(f'netstat -ano | findstr :{port}', shell=True)
+    lines = result.decode().splitlines()
+
+    # Iterate over each matching line to find a PID bound to the correct port
+    for line in lines:
+        parts = line.strip().split()
+        # Ensure the line contains enough elements and matches the expected port
+        if len(parts) >= 5 and (parts[1] == f"{host}:{port}" or parts[2] == f"{host}:{port}"):
+            pid = int(parts[-1]) # PID is the last column
+            if pid != 0 :
+                print(f"MLflow UI found on port {port} (PID: {pid}), stopping...")
+
+                # Send SIGTERM to gracefully stop the process
+                subprocess.run(['taskkill', '/PID', str(pid), '/F'], check=True)
+                print("MLflow UI has been stopped.")
+
 
 
 class CustomMLflowCallbacks(MLflowCallback) :
+
     def __init__(self, model_params : list[str], tracking_metrics = list[str]):
+        """Customized version of Hugging Face MLflow Callback, allowing modification of the tracking of the model parameters and metrics.
+
+        Args:
+            model_params (list[str]): List of model parameters to track.
+            tracking_metrics (_type_, optional): List of model evaluation metrics to track. Defaults to list[str].
+        """
         super().__init__()
         self._logger = logging.get_logger(__name__)
         self._model_params = model_params
@@ -122,48 +187,53 @@ class CustomMLflowCallbacks(MLflowCallback) :
             else:
                 self._ml_flow.log_metrics(metrics=metrics, step=state.global_step)
 
-            
+
 
 class MLflowTracker() :
+
     def __init__(self, trainer : Trainer, model_params : list[str], tracking_metrics : list[str],
                  system_metrics = True, tracking_name : str = None):
+        """Class that allows tracking of model training with the MLflow UI.
+
+        Each MLflowTracker instance is associated with a Hugging Face Trainer (for a PreTrainedModel), and must be set up
+        before starting the model training.  
+        The MLflow tracking data is stored in a local folder, which must be specified using the "setup" method.
+
+        Args:
+            trainer (Trainer): _description_
+            model_params (list[str]): _description_
+            tracking_metrics (list[str]): _description_
+            system_metrics (bool, optional): _description_. Defaults to True.
+            tracking_name (str, optional): _description_. Defaults to None.
+        """
         self._trainer = trainer
         self._model_params = model_params
         self._tracking_metrics = tracking_metrics
         self._callback = CustomMLflowCallbacks(model_params = model_params, tracking_metrics = tracking_metrics)
         self._system_metrics = system_metrics
         self._tracking_name = tracking_name
+        self._host = None
         self._port = None
 
 
-    def setup(self, experiment_name : str, tracking_data_path : str, port : str = "8080") :
+    def setup(self, experiment_name : str, tracking_data_path : str, host = "127.0.0.1", port = "8080") :
         self._tracking_data_path = tracking_data_path
+        self._host = host
         self._port = port
 
         self._trainer.remove_callback(MLflowCallback)
         self._trainer.add_callback(self._callback)
 
-        mlflow.set_tracking_uri(uri = tracking_data_path)
+        mlflow.set_tracking_uri(uri = f"file:/{self._tracking_data_path}")
 
         mlflow.set_experiment(experiment_name = experiment_name)
 
 
-    def _run_ui(self) :
-        if (self._tracking_data_path is None) or (self._port is None) :
+    def train(self) :    
+        if (self._tracking_data_path is None) or (self._port is None) or (self._host is None):
             raise ValueError('Error : MLflow tracking is not set up, please call the "setup" method !')
-
-        print("\nLAUNCHING THE MLFLOW UI...\n")
-        subprocess.Popen([
-            "mlflow", "server",
-            "--host", "127.0.0.1",
-            "--port", self._port,
-            "--backend-store-uri", self._tracking_data_path
-        ])
-        print(f"\nPLEASE ACCESS THE MLFLOW UI AT: http://127.0.0.1:{self._port}\n")
-
-
-    def train(self) :
-        self._run_ui()
+    
+        run_mlflow_ui(tracking_data_path = self._tracking_data_path, host = self._host, port = self._port)
 
         with mlflow.start_run(run_name = self._tracking_name, log_system_metrics = self._system_metrics) :
             training = self._trainer.train()
@@ -173,30 +243,3 @@ class MLflowTracker() :
                     "train_runtime" : training.metrics["train_runtime"],
                     "epoch_runtime" : training.metrics["train_runtime"]/training.metrics["epoch"],
                 })
-
-    
-    def _kill_ui(self) :
-        # Attempt to run netstat to list active network connections and find the process ID (PID) bound to the target port
-        try:
-            result = subprocess.check_output(f'netstat -ano | findstr :{self._port}', shell=True)
-            lines = result.decode().splitlines()
-
-        # Iterate over each matching line to find a PID bound to the correct port
-            for line in lines:
-                parts = line.strip().split()
-                # Ensure the line contains enough elements and matches the expected port
-                if len(parts) >= 5 and parts[3].endswith(f':{self._port}'):
-                    pid = int(parts[-1]) # PID is the last column
-                    print(f"MLflow UI found on port {self._port} (PID: {pid}), stopping...")
-
-                    # Send SIGTERM to gracefully stop the process
-                    os.kill(pid, signal.SIGTERM)
-                    print("MLflow UI has been stopped.")
-                    return
-
-            # If no matching process is found
-            print(f"No process found on port {self._port}.")
-
-        # Handle case where netstat returns nothing (e.g., no connection on that port)
-        except subprocess.CalledProcessError:
-            print(f"No active connection found on port {self._port}.")

@@ -22,12 +22,15 @@ from pipeline.hf_datasets.datasets import HuggingFaceDataset
 
 class TrajTokenizer(ABC) :
     
-    def __init__(self, tokenizer_name : str, hf_dataset : HuggingFaceDataset, vocab_size = 52000,
-                 sequences_max_length = 512):
-        """ Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
+    def __init__(self, tokenizer_name : str, training_dataset : HuggingFaceDataset, vocab_size,
+                 sequences_max_length):
+        """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
 
         This tokenizer is initialized and pre-trained within this class,
         and can be used to tokenize encoded spatio-temporal sequences.
+        Each tokenizer can have multiple versions (one per dataset).
+        If a tokenizer with the same "tokenizer_name" already exists for the
+        same dataset, it will automatically be loaded from files.
 
         Args:
             tokenizer_name (str): Name of the tokenizer used for storage.
@@ -35,18 +38,18 @@ class TrajTokenizer(ABC) :
             vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to 52000.
             sequences_max_length (int, optional): Maximum number of tokens per sequence. Defaults to 512.
         """
-        # Final tokenizer
+        # Final Hugging Face tokenizer
         self._tokenizer : PreTrainedTokenizerBase = None
 
         self._vocab_size = vocab_size
         self._sequences_max_length = sequences_max_length
 
         # Path to the specified dataset
-        dataset_path = os.path.dirname(hf_dataset.get_dataset_path())
+        dataset_path = os.path.dirname(training_dataset.get_dataset_path())
         # Path to the tokenizer directory
         self._tokenizer_path = os.path.join(dataset_path, tokenizer_name)
         # Get the Hugging Face dataset object
-        self._dataset = hf_dataset.get_hf_dataset()
+        self._training_dataset = training_dataset.get_hf_dataset()
 
         if os.path.exists(self._tokenizer_path) :
             # Load the saved tokenizer
@@ -81,24 +84,50 @@ class TrajTokenizer(ABC) :
         self._tokenizer.save_pretrained(self._tokenizer_path)
 
 
-    def tokenize_sequence(self, sequence, text_column = "text", truncation = True, padding_method = "max_length") :
-        return self._tokenizer(text = sequence[text_column], truncation = truncation, padding = padding_method,
+    def tokenize_sequence(self, sequence, truncation = True, padding_method = "max_length"):
+        """Return a tokenized version of the given text sequence.
+
+        The input text sequence should be contained in the "text" column of the dataset.
+
+        Args:
+            sequence (_type_): Text sequence to tokenize (e.g., encoded spatio-temporal sequence)
+            truncation (bool, optional): Whether to truncate the sequence if it is too long. Defaults to True.
+            padding_method (str, optional): Padding strategy to use. Defaults to "max_length".
+        """
+        if self._tokenizer is None :
+            self._initialize()
+
+        return self._tokenizer(text = sequence["text"], truncation = truncation, padding = padding_method,
                                max_length = self._sequences_max_length)
     
 
-    def tokenize_dataset(self, dataset : Dataset, padding_method = "max_length", truncation = True):
+    def tokenize_dataset(self, dataset : Dataset, truncation = True, padding_method = "max_length"):
+        """Return a tokenized version of the text sequences in the given dataset.
+
+        The input text sequences should be contained in the "text" column of the dataset.
+
+        Args:
+            dataset (Dataset): Dataset to tokenize
+            truncation (bool, optional): Whether to truncate the sequences that are too long. Defaults to True.
+            padding_method (str, optional): Padding strategy to use. Defaults to "max_length".
+        """
+        if self._tokenizer is None :
+            self._initialize()
+
         tokenizer_sequence_function = partial(
-            function = self.tokenize_sequence,
+            self.tokenize_sequence,
             truncation = truncation,
             padding_method = padding_method,
             )
+        
+        return dataset.map(tokenizer_sequence_function, batched=True, remove_columns = ["text", "label", "timestamps"])
 
 
 
 class RobertaTrajTokenizer(TrajTokenizer) :
-    def __init__(self, tokenizer_name = "roberta_tokenizer", hf_dataset = None, vocab_size = 52000,
+    def __init__(self, tokenizer_name = "roberta_tokenizer", training_dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
-        super().__init__(tokenizer_name, hf_dataset, vocab_size, sequences_max_length)
+        super().__init__(tokenizer_name, training_dataset, vocab_size, sequences_max_length)
 
     
     def _initialize(self):
@@ -109,7 +138,7 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
         # Train the initial tokenizer with the dataset
         BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._dataset),
+            batch_iterator(batch_size = 1000, dataset = self._training_dataset),
             vocab_size=self._vocab_size,
             special_tokens=["<s>", "<pad>", "</s>", "<unk>", "<mask>"]
         )
@@ -141,9 +170,9 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
 
 class DebertaTrajTokenizer(TrajTokenizer) :
-    def __init__(self, tokenizer_name = "deberta_tokenizer", hf_dataset = None, vocab_size = 52000,
+    def __init__(self, tokenizer_name = "deberta_tokenizer", training_dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
-        super().__init__(tokenizer_name, hf_dataset, vocab_size, sequences_max_length)
+        super().__init__(tokenizer_name, training_dataset, vocab_size, sequences_max_length)
 
     
     def _initialize(self):
@@ -154,7 +183,7 @@ class DebertaTrajTokenizer(TrajTokenizer) :
 
         # Train the initial tokenizer with the dataset
         BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._dataset),
+            batch_iterator(batch_size = 1000, dataset = self._training_dataset),
             vocab_size=self._vocab_size,
             special_tokens=["[CLS]", "[SEP]", "[SEP]", "[UNK]", "[PAD]", "[MASK]"]
         )
