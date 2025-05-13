@@ -6,9 +6,9 @@ import packaging.version
 
 import json
 
-import os
+import os, platform
 
-import subprocess, signal, socket
+import subprocess, socket
 
 from transformers.integrations.integration_utils import MLflowCallback
 from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
@@ -67,9 +67,13 @@ def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
             if pid != 0 :
                 print(f"MLflow UI found on port {port} (PID: {pid}), stopping...")
 
-                # Send SIGTERM to gracefully stop the process
-                subprocess.run(['taskkill', '/PID', str(pid), '/F'], check=True)
-                print("MLflow UI has been stopped.")
+                system = platform.system()
+                if system == "Windows":
+                    subprocess.run(["taskkill", "/PID", str(pid), "/F"], check=True)
+                else:  # macOS ou Linux
+                    subprocess.run(["kill", "-9", str(pid)], check=True)
+            # subprocess.run(['taskkill', '/PID', str(pid), '/F'], check=True)
+            print("MLflow UI has been stopped.")
 
 
 
@@ -200,11 +204,11 @@ class MLflowTracker() :
         The MLflow tracking data is stored in a local folder, which must be specified using the "setup" method.
 
         Args:
-            trainer (Trainer): _description_
-            model_params (list[str]): _description_
-            tracking_metrics (list[str]): _description_
-            system_metrics (bool, optional): _description_. Defaults to True.
-            tracking_name (str, optional): _description_. Defaults to None.
+            trainer (Trainer): Hugging Face model Trainer.
+            model_params (list[str]): List of model parameters to log (track) in MLflow for this tracking.
+            tracking_metrics (list[str]): List of evaluation metrics used to track model training.
+            system_metrics (bool, optional): Whether to log system metrics. Defaults to True.
+            tracking_name (str, optional): Name of the run as displayed in the MLflow experiment. Defaults to None.
         """
         self._trainer = trainer
         self._model_params = model_params
@@ -212,11 +216,22 @@ class MLflowTracker() :
         self._callback = CustomMLflowCallbacks(model_params = model_params, tracking_metrics = tracking_metrics)
         self._system_metrics = system_metrics
         self._tracking_name = tracking_name
+        # Path to the directory containing the MLflow tracking data
+        self._tracking_data_path = None
+        # Host address to launch the MLflow UI
         self._host = None
+        # Port number to launch the MLflow UI
         self._port = None
 
 
     def setup(self, experiment_name : str, tracking_data_path : str, host = "127.0.0.1", port = "8080") :
+        """Set up the MLflowTracker by specifying the local MLflow tracking data directory, the host and port used
+        to serve the local tracking server, and by defining the experiment associated with this run.
+
+        Args:
+            experiment_name (str): Name of the experiment associated with this run.
+            tracking_data_path (str): Directory where the local MLflow tracking data is stored.
+        """
         self._tracking_data_path = tracking_data_path
         self._host = host
         self._port = port
