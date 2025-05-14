@@ -28,7 +28,7 @@ from pipeline.utils import mlfow_data_path
 from pipeline.hf_datasets.datasets import HuggingFaceDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.models.traj_mlflow import MLflowTracker
-from pipeline.models.utils import models_path, model_checkpoints_path
+from pipeline.models.utils import pretrained_models_path
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
@@ -53,7 +53,7 @@ class TrajPreTrainer(ABC):
         # Name of the model used to store it in the pre-trained models folder.
         self._name = model_name
         # Path to the pre-trained models directory
-        self._model_path = os.path.join(models_path, "pretrained_models", model_name)
+        self._model_path = os.path.join(pretrained_models_path, "pretrained_models", model_name)
 
         # "Raw" Hugging Face dataset used to train the model
         self._training_dataset = training_dataset.get_hf_dataset()
@@ -211,7 +211,7 @@ class TrajPreTrainerDeberta(TrajPreTrainer) :
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
-            output_dir = model_checkpoints_path,
+            output_dir = os.path.join(pretrained_models_path, "checkpoints"),
             overwrite_output_dir = True,
             num_train_epochs = nb_epochs,
             per_device_eval_batch_size = batch_size,

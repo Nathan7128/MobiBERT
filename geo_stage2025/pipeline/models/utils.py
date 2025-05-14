@@ -21,5 +21,8 @@ from pipeline.utils import library_data_path
 models_path = os.path.join(library_data_path, "models")
 """Path to the model's storage directory."""
 
-model_checkpoints_path = os.path.join(models_path, "model_checkpoints")
-"""Path to the model's checkpoins storage directory."""
+pretrained_models_path = os.path.join(models_path, "pretrained_models")
+"""Path to the pre-trained model's storage directory."""
+
+finetuned_models_path = os.path.join(models_path, "finetuned_models")
+"""Path to the fine-tuned model's storage directory."""

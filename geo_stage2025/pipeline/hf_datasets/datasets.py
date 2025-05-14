@@ -48,6 +48,11 @@ class HuggingFaceDataset(ABC):
         # Hugging Face dataset that contains sequences that will be used as input of DL models
         self._hf_dataset : Dataset = None
 
+        # Dictionnary that maps an id (ranging from 0 to the number of unique users) to each user id
+        self._labels_to_ids : dict[str, int] = None
+        # Same dictionnary as "labels_to_ids" but with keys and values reversed
+        self._ids_to_labels : dict[int, str] = None
+
         # Path where the current dataset is stored
         self._dataset_path = os.path.join(library_data_path, dataset_name, "hg_dataset")
 
@@ -122,6 +127,36 @@ class HuggingFaceDataset(ABC):
             self._create_hf_dataset()
         
         return self._hf_dataset
+    
+
+    def get_users(self) :
+        """Return a list containing all unique users ids included in the created Hugging Face dataset.
+        """
+        return list(set(self._hf_dataset["label"]))
+    
+
+    def get_nb_users(self) :
+        """Return the number of unique user ids associated with the spatio-temporal sequences in the created Hugging Face dataset.
+        """
+        return len(self.get_users())
+    
+
+    def get_labels_to_ids(self) :
+        """Return a dictionnary that maps an id (value) (ranging from 0 to the number of unique users) to each user id (key).
+        """
+        if self._labels_to_ids is None :
+            self._labels_to_ids = {v: i for i, v in enumerate(self.get_users())}
+        
+        return self._labels_to_ids
+    
+
+    def get_ids_to_labels(self) :
+        """Return a dictionnary that maps an id (key) (ranging from 0 to the number of unique users) to each user id (value).
+        """
+        if self._ids_to_labels is None :
+            self._ids_to_labels = {i: v for v, i in self.get_labels_to_ids().items()}
+        
+        return self._ids_to_labels
     
 
     def save(self) :
