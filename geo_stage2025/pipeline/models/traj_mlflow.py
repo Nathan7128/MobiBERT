@@ -18,30 +18,13 @@ from transformers.trainer import Trainer
 
 def _is_port_available(host = "127.0.0.1", port = 8080):
     """Check whether a specified port is available.
+
+    Args:
+        host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
+        port (int, optional): Port number to launch the MLflow UI. Defaults to 8080.
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex((host, port)) != 0
-
-
-def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8080"):
-    """Launch the MLflow UI on a local adress.
-
-    Args:
-        tracking_data_path (str, optional): Local MLflow data directory where tracking data is stored. Defaults to None.
-        host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
-        port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
-    """
-    if not _is_port_available(port = int(port)):
-        raise ConnectionError(f"Error : MLflow UI not started, this port {port} is already in use.")
-    
-    print("\nLAUNCHING THE MLFLOW UI...\n")
-    subprocess.Popen([
-        "mlflow", "server",
-        "--host", host,
-        "--port", port,
-        "--backend-store-uri", f"file:/{tracking_data_path}"
-    ])
-    print(f"\nPLEASE ACCESS THE MLFLOW UI AT: http://{host}:{port}\n")
 
     
 def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
@@ -53,8 +36,9 @@ def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
     """
     # Attempt to run netstat to list active network connections and find the process ID (PID) bound to the target port
     if _is_port_available(host = host, port = int(port)):
-        raise ConnectionError(f"Error : this port is available and don't host an MLflow UI.")
-
+        print("Error : this port is available and don't host an MLflow UI.\n")
+        return
+    
     result = subprocess.check_output(f'netstat -ano | findstr :{port}', shell=True)
     lines = result.decode().splitlines()
 
@@ -64,16 +48,40 @@ def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
         # Ensure the line contains enough elements and matches the expected port
         if len(parts) >= 5 and (parts[1] == f"{host}:{port}" or parts[2] == f"{host}:{port}"):
             pid = int(parts[-1]) # PID is the last column
-            if pid != 0 :
-                print(f"MLflow UI found on port {port} (PID: {pid}), stopping...")
-
+            try :
                 system = platform.system()
                 if system == "Windows":
                     subprocess.run(["taskkill", "/PID", str(pid), "/F"], check=True)
                 else:  # macOS ou Linux
                     subprocess.run(["kill", "-9", str(pid)], check=True)
-            # subprocess.run(['taskkill', '/PID', str(pid), '/F'], check=True)
-            print("MLflow UI has been stopped.")
+            except :
+                pass
+
+    print("MLflow UI has been stopped.\n")
+
+
+def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8080"):
+    """Launch the MLflow UI on a local adress.
+
+    Args:
+        tracking_data_path (str, optional): Local MLflow data directory where tracking data is stored. Defaults to None.
+        host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
+        port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
+    """
+    print("\nLAUNCHING THE MLFLOW UI...\n")
+    
+    if not _is_port_available(host = host, port = int(port)):
+        print(f"Error : this port {port} is already in use.\n" +
+            "Terminating the server currently running at this adress...\n")
+        kill_mlflow_ui(host = host, port = port)
+    
+    subprocess.Popen([
+        "mlflow", "server",
+        "--host", host,
+        "--port", port,
+        "--backend-store-uri", f"file:/{tracking_data_path}"
+    ])
+    print(f"PLEASE ACCESS THE MLFLOW UI AT: http://{host}:{port}\n")
 
 
 

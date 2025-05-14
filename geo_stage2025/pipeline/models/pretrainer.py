@@ -20,10 +20,10 @@ from pipeline.models.utils import models_path, model_checkpoints_path
 
 
 
-class TrajPreTrainedModel(ABC):
+class TrajPreTrainer(ABC):
 
     def __init__(self, model_name : str, training_dataset : HuggingFaceDataset, tokenizer : TrajTokenizer):
-        """Class that modelize a Hugging Face pre-trained model used for trajectory data processing.
+        """Class that modelize a Hugging Face pre-trainer model used for trajectory data processing.
 
         The pre-training technic used is the Masked Langage Modeling, issu from self-supervised learning.  
         This class allows to implement several various model architectures with different hyperparameters (e.g., Roberta, Deberta, etc.).  
@@ -164,7 +164,7 @@ class TrajPreTrainedModel(ABC):
 
 
 
-class TrajPreTrainedDeberta(TrajPreTrainedModel) :
+class TrajPreTrainerDeberta(TrajPreTrainer) :
     def __init__(self, model_name : str = None, training_dataset = None, tokenizer = None):
         super().__init__(model_name, training_dataset, tokenizer)
 
@@ -218,7 +218,7 @@ class TrajPreTrainedDeberta(TrajPreTrainedModel) :
 
 
 
-class TrajPreTrainedRoberta(TrajPreTrainedModel) :
+class TrajPreTrainerRoberta(TrajPreTrainer) :
     def __init__(self, model_name : str = None, training_dataset = None, tokenizer = None):
         super().__init__(model_name, training_dataset, tokenizer)
 
