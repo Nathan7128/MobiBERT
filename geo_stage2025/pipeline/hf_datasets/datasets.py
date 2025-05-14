@@ -1,3 +1,11 @@
+"""
+This Python module contains the implementation of the custom Hugging Face datasets used to train our Deep Learning models.
+"""
+
+# --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
+
+# External libraries
+
 import os
 
 import sys
@@ -10,13 +18,15 @@ import pandas as pd
 from datasets import Dataset as hugging_face_dataset
 
 
+# Internal libraries
+
 from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset
 
 from pipeline.utils import library_data_path
 from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
-
+# --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class HuggingFaceDataset(ABC):
 

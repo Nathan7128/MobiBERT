@@ -1,3 +1,11 @@
+"""
+This Python module contains the implementation of the custom Hugging Face tokenizers used to process trajectory data (spatio-temporal sequences).
+"""
+
+# --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
+
+# External libraries
+
 import sys
 sys.path.append("geo_stage2025")
 
@@ -15,10 +23,12 @@ from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFa
 from datasets import Dataset
 
 
+# Internal libraries
+
 from pipeline.traj_tokenizers.utils import batch_iterator
 from pipeline.hf_datasets.datasets import HuggingFaceDataset
 
-
+# --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajTokenizer(ABC) :
     

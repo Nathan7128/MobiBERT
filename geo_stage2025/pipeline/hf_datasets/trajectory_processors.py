@@ -1,9 +1,13 @@
-# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-# This Python module contains the implementation of all functions used for processing raw trajectory data :
-#   - Trajectory simplification
-#   - Coordinates encoding
-#   - And more...
-# ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+"""
+This Python module contains the implementation of all functions used for processing raw trajectory data :
+  - Trajectory simplification
+  - Coordinates encoding
+  - And more...
+"""
+
+# --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
+
+# External libraries
 
 import pandas as pd
 
@@ -13,7 +17,7 @@ import concurrent.futures
 
 from tqdm import tqdm
 
-
+# --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 def round_timestamp(dataframe : pd.DataFrame, timestamp_rounding = 120) -> pd.DataFrame:
     """Simplify the locations for each user: this allows removing locations that are temporaly close (based on a selected time precision)
@@ -38,6 +42,7 @@ def round_timestamp(dataframe : pd.DataFrame, timestamp_rounding = 120) -> pd.Da
     return simplified_dataframe
         
 
+
 def geohash_encode(dataframe : pd.DataFrame, encoding_precision = 8) -> pd.DataFrame:
     """Encode coordinated (longitude and latitude) associated with each locations using GeoHash encoding.
 
@@ -53,6 +58,7 @@ def geohash_encode(dataframe : pd.DataFrame, encoding_precision = 8) -> pd.DataF
     encoded_dataframe["geohash"] = dataframe.apply(lambda x: geohash2.encode(x['latitude'], x['longitude'], precision = encoding_precision), axis=1)
 
     return encoded_dataframe
+
 
 
 def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3*60*60, temporal_lag = 20*60) -> list[tuple[int, pd.DataFrame]] :
@@ -95,6 +101,7 @@ def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3
             user_sequences.append((user_id, sequence))
 
     return user_sequences
+
 
 
 def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, temporal_lag = 20*60, use_threading = False) -> pd.DataFrame :

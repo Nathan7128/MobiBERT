@@ -1,6 +1,14 @@
+"""
+This Python module contains variables, functions, and other elements that may be useful for all modules of this library.
+"""
+
+# --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
+
+# External libraries
+
 import os
 
-
+# --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
 _current_file = os.path.dirname(__file__)
 """Path to the current file."""

@@ -1,9 +1,20 @@
+"""
+This Python module contains the implementation of the custom Hugging Face datasets used to train our Deep Learning models.
+"""
+
+# --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
+
+# External libraries
+
 from abc import ABC, abstractmethod
 
 import sys
 sys.path.append("geo_stage2025")
 
 import os
+os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
+
+import torch
 
 from transformers import (RobertaConfig, DebertaConfig, RobertaForMaskedLM, DebertaForMaskedLM, PreTrainedModel, DataCollatorForLanguageModeling,
                           TrainingArguments)
@@ -11,6 +22,7 @@ from transformers.trainer import Trainer
 
 from datasets import Dataset
 
+# Internal libraries
 
 from pipeline.utils import mlfow_data_path
 from pipeline.hf_datasets.datasets import HuggingFaceDataset
@@ -18,7 +30,7 @@ from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.models.traj_mlflow import MLflowTracker
 from pipeline.models.utils import models_path, model_checkpoints_path
 
-
+# --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajPreTrainer(ABC):
 
@@ -116,6 +128,9 @@ class TrajPreTrainer(ABC):
     def train(self):
         """Train the model based on the specified tracking method (e.g., no tracking, MLflow, W&B, etc.).
         """
+        if not torch.cuda.is_available() :
+            raise Exception("Error : Cuda is not available!")
+
         if self._trainer is None :
             raise ValueError('Error : you must configure the training of your model!')
         
@@ -133,7 +148,7 @@ class TrajPreTrainer(ABC):
             self._trainer.train()
 
 
-    def save_model(self):
+    def save(self):
         """Save the model to the local pre-trained models directory.
 
         The model is saved with the Hugging Face "save_model" function and can

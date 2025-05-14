@@ -1,3 +1,14 @@
+"""
+This Python module contains the implementation all MLflow elements associated with the training of our models :
+    - Generic MLflow functions
+    - Custom MLflow elements
+    - etc.
+"""
+
+# --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
+
+# External libraries
+
 import mlflow
 
 import torch
@@ -14,7 +25,7 @@ from transformers.integrations.integration_utils import MLflowCallback
 from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
 from transformers.trainer import Trainer
 
-
+# --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 def _is_port_available(host = "127.0.0.1", port = 8080):
     """Check whether a specified port is available.
@@ -26,7 +37,8 @@ def _is_port_available(host = "127.0.0.1", port = 8080):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex((host, port)) != 0
 
-    
+
+
 def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
     """Close all local servers associated with an MLflow UI based on a host adress and a port number.
 
@@ -60,6 +72,7 @@ def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
     print("MLflow UI has been stopped.\n")
 
 
+
 def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8080"):
     """Launch the MLflow UI on a local adress.
 
@@ -83,7 +96,7 @@ def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8
     ])
     print(f"PLEASE ACCESS THE MLFLOW UI AT: http://{host}:{port}\n")
 
-
+# --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class CustomMLflowCallbacks(MLflowCallback) :
 
@@ -252,7 +265,11 @@ class MLflowTracker() :
         mlflow.set_experiment(experiment_name = experiment_name)
 
 
-    def train(self) :    
+    def train(self) :
+        """Train the model while tracking it with the MLflow UI.
+
+        This function automatically runs the MLflow UI before starting the model training.
+        """
         if (self._tracking_data_path is None) or (self._port is None) or (self._host is None):
             raise ValueError('Error : MLflow tracking is not set up, please call the "setup" method !')
     
