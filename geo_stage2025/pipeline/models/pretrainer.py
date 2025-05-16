@@ -1,5 +1,5 @@
 """
-This Python module contains the implementation of the custom Hugging Face datasets used to train our Deep Learning models.
+
 """
 
 # --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
@@ -30,11 +30,15 @@ from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.models.traj_mlflow import MLflowTracker
 from pipeline.models.utils import pretrained_models_path
 
+# --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
+
+_model_checkpoints_path = os.path.join(pretrained_models_path, "checkpoints")
+
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajPreTrainer(ABC):
 
-    def __init__(self, model_name : str, training_dataset : HuggingFaceDataset, tokenizer : TrajTokenizer):
+    def __init__(self, model_name : str, dataset : HuggingFaceDataset, tokenizer : TrajTokenizer):
         """Class that modelize a Hugging Face pre-trainer model used for trajectory data processing.
 
         The pre-training technic used is the Masked Langage Modeling, issu from self-supervised learning.  
@@ -46,19 +50,19 @@ class TrajPreTrainer(ABC):
 
         Args:
             model_name (str): Name used to store the model in the local library data storage
-            training_dataset (HuggingFaceDataset): Dataset used to train the model. The input data should not be processed (padded, truncated, etc.).
+            dataset (HuggingFaceDataset): Dataset used to train the model. The input data should not be processed (padded, truncated, etc.).
                 In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model.
             tokenizer (TrajTokenizer): Tokenizer used to process the data before used them for model training.
         """
         # Name of the model used to store it in the pre-trained models folder.
         self._name = model_name
         # Path to the pre-trained models directory
-        self._model_path = os.path.join(pretrained_models_path, "pretrained_models", model_name)
+        self._model_path = os.path.join(pretrained_models_path, model_name)
 
         # "Raw" Hugging Face dataset used to train the model
-        self._training_dataset = training_dataset.get_hf_dataset()
+        self._dataset = dataset.get_hf_dataset()
         # Processed Hugging Face dataset, ready to be used by the model
-        self._processed_training_dataset : Dataset = None
+        self._processed_dataset : Dataset = None
         # Tokenizer used to preprocess the dataset
         self._tokenizer = tokenizer
 
@@ -95,34 +99,34 @@ class TrajPreTrainer(ABC):
             raise ValueError("")
 
 
-    def config_mlflow(self, exclude_params : list[str] = [], track_loss = True, system_metrics = True):
+    def config_mlflow(self, model_params : list[str] = [], track_loss = True, system_metrics = True,
+                      host = "127.0.0.1", port = "8080"):
         """Configure and create an MLflow tracker to be used during model training.
 
         Args:
-            exclude_params (list[str], optional): List of model parameters to exlude from the model configuration.
+            model_params (list[str], optional): List of model parameters to be visualized in the MLflow UI.
                 Please call the "get_model_params" method to view the available model parameters. Defaults to [].
             track_loss (bool, optional): Whether to track the loss during  model training. Defaults to True.
             system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
                 during model training. Defaults to True.
+            host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
+            port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
         """
         if self._trainer is None :
             raise ValueError('Error : you must configure the training of your model ("config_training" method) before configuring MLflow.')
 
-        # Check whether the elements of exclude_params are included in the available model parameters
-        for params in exclude_params :
+        # Check whether the elements of model_params are included in the available model parameters
+        for params in model_params :
             if params not in self._model_params :
                 raise ValueError(f"Error : {params} is not included in the model's parameters : {list(self._model_params.keys())}")
-
-        # Exclude the specified parameters
-        mlflow_model_params = [param for param in self._model_params if param not in exclude_params]
 
         loss = "loss" if track_loss else None
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
-        self._mlflow_tracker = MLflowTracker(trainer = self._trainer, model_params = mlflow_model_params, tracking_metrics = loss,
+        self._mlflow_tracker = MLflowTracker(trainer = self._trainer, model_params = model_params, tracking_metrics = loss,
                                              system_metrics = system_metrics, tracking_name = self._name)
         self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlfow_data_path,
-                                   host = "127.0.0.1", port = "8080")
+                                   host = host, port = port)
 
 
     def train(self):
@@ -180,12 +184,12 @@ class TrajPreTrainer(ABC):
 
 
 class TrajPreTrainerDeberta(TrajPreTrainer) :
-    def __init__(self, model_name : str = None, training_dataset = None, tokenizer = None):
-        super().__init__(model_name, training_dataset, tokenizer)
+    def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
+        super().__init__(model_name, dataset, tokenizer)
 
     
     def _process_data(self):
-        self._processed_training_dataset = self._tokenizer.tokenize_dataset(dataset = self._training_dataset)
+        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset)
 
 
     def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
@@ -211,14 +215,13 @@ class TrajPreTrainerDeberta(TrajPreTrainer) :
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
-            output_dir = os.path.join(pretrained_models_path, "checkpoints"),
+            output_dir = os.path.join(_model_checkpoints_path, self._name),
             overwrite_output_dir = True,
             num_train_epochs = nb_epochs,
             per_device_eval_batch_size = batch_size,
             save_steps = 2000,
             save_total_limit = 20,
             prediction_loss_only = True,
-            fp16 = True,
             report_to = "mlflow" if use_mlflow else None,
         )
 
@@ -229,17 +232,17 @@ class TrajPreTrainerDeberta(TrajPreTrainer) :
         self._trainer = Trainer(model = self._model,
                                 args = training_args,
                                 data_collator = data_collator,
-                                train_dataset = self._processed_training_dataset)
+                                train_dataset = self._processed_dataset)
 
 
 
 class TrajPreTrainerRoberta(TrajPreTrainer) :
-    def __init__(self, model_name : str = None, training_dataset = None, tokenizer = None):
-        super().__init__(model_name, training_dataset, tokenizer)
+    def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
+        super().__init__(model_name, dataset, tokenizer)
 
     
     def _process_data(self):
-        self._processed_training_dataset = self._tokenizer.tokenize_dataset(dataset = self._training_dataset)
+        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset)
 
 
     def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
@@ -265,13 +268,14 @@ class TrajPreTrainerRoberta(TrajPreTrainer) :
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
-            output_dir = model_checkpoints_path,
+            output_dir = os.path.join(_model_checkpoints_path, self._name),
             overwrite_output_dir = True,
             num_train_epochs = nb_epochs,
             per_device_eval_batch_size = batch_size,
             save_steps = 2000,
             save_total_limit = 20,
             prediction_loss_only = True,
+            fp16 = True,
             report_to = "mlflow" if use_mlflow else None,
         )
 
@@ -282,4 +286,4 @@ class TrajPreTrainerRoberta(TrajPreTrainer) :
         self._trainer = Trainer(model = self._model,
                                 args = training_args,
                                 data_collator = data_collator,
-                                train_dataset = self._processed_training_dataset)
+                                train_dataset = self._processed_dataset)

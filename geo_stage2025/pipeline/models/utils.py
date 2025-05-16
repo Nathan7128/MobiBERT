@@ -11,10 +11,12 @@ import os
 import sys
 sys.path.append("geo_stage2025")
 
+from transformers.trainer_utils import EvalPrediction
 
 # Internal libraries
 
 from pipeline.utils import library_data_path
+from pipeline.models.traj_metrics import TrajMetric
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
@@ -26,3 +28,13 @@ pretrained_models_path = os.path.join(models_path, "pretrained_models")
 
 finetuned_models_path = os.path.join(models_path, "finetuned_models")
 """Path to the fine-tuned model's storage directory."""
+
+# --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
+
+def compute_metrics(eval_pred : EvalPrediction, list_metrics : list[TrajMetric] = []):
+    dict_metrics = {}
+    for traj_metric in list_metrics :
+        metric_name = traj_metric.get_name()
+        metric_result = traj_metric.compute(eval_pred)
+        dict_metrics[metric_name] = metric_result
+    return dict_metrics

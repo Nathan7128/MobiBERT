@@ -267,13 +267,9 @@ class MLflowTracker() :
 
     def train(self) :
         """Train the model while tracking it with the MLflow UI.
-
-        This function automatically runs the MLflow UI before starting the model training.
         """
         if (self._tracking_data_path is None) or (self._port is None) or (self._host is None):
             raise ValueError('Error : MLflow tracking is not set up, please call the "setup" method !')
-    
-        run_mlflow_ui(tracking_data_path = self._tracking_data_path, host = self._host, port = self._port)
 
         with mlflow.start_run(run_name = self._tracking_name, log_system_metrics = self._system_metrics) :
             training = self._trainer.train()
