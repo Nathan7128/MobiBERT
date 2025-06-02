@@ -32,13 +32,13 @@ from pipeline.hf_datasets.datasets import HuggingFaceDataset
 
 class TrajTokenizer(ABC) :
     
-    def __init__(self, tokenizer_name : str, training_dataset : HuggingFaceDataset, vocab_size,
-                 sequences_max_length):
+    def __init__(self, tokenizer_name : str, training_dataset : HuggingFaceDataset, vocab_size : int,
+                 sequences_max_length : int):
         """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
 
         This tokenizer is initialized and pre-trained within this class,
-        and can be used to tokenize encoded spatio-temporal sequences.
-        Each tokenizer can have multiple versions (one per dataset).
+        and can be used to tokenize encoded spatio-temporal sequences.  
+        Each tokenizer can have multiple versions (one per dataset).  
         If a tokenizer with the same "tokenizer_name" already exists for the
         same dataset, it will automatically be loaded from files.
 
@@ -109,6 +109,18 @@ class TrajTokenizer(ABC) :
 
         return self._tokenizer(text = sequence["text"], truncation = truncation, padding = padding_method,
                                max_length = self._sequences_max_length)
+    
+
+    def get_sequence_max_length(self):
+        """Return the maximum length of the tokenized sequences.
+        """
+        return self._sequences_max_length
+    
+
+    def get_vocab_size(self):
+        """Return the size of the token vocabulary (the number of possible tokens).
+        """
+        return self._vocab_size
     
 
     def tokenize_dataset(self, dataset : Dataset, truncation = True, padding_method = "max_length"):

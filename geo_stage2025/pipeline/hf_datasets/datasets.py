@@ -35,7 +35,7 @@ class HuggingFaceDataset(ABC):
 
         Each instance of this class allows retrieving the Pandas dataframe corresponding to the initial trajectory data,
         the dataframe of processed data (spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
-        and the Hugging Face dataset version of the processed data.
+        and the Hugging Face dataset version of the processed data.  
         This Hugging Face dataset aims to be used by a Deep Learning model (encoder).
 
         Args:

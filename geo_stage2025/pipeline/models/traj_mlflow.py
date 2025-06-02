@@ -239,13 +239,9 @@ class MLflowTracker() :
         self._tracking_name = tracking_name
         # Path to the directory containing the MLflow tracking data
         self._tracking_data_path = None
-        # Host address to launch the MLflow UI
-        self._host = None
-        # Port number to launch the MLflow UI
-        self._port = None
 
 
-    def setup(self, experiment_name : str, tracking_data_path : str, host = "127.0.0.1", port = "8080") :
+    def setup(self, experiment_name : str, tracking_data_path : str) :
         """Set up the MLflowTracker by specifying the local MLflow tracking data directory, the host and port used
         to serve the local tracking server, and by defining the experiment associated with this run.
 
@@ -254,8 +250,6 @@ class MLflowTracker() :
             tracking_data_path (str): Directory where the local MLflow tracking data is stored.
         """
         self._tracking_data_path = tracking_data_path
-        self._host = host
-        self._port = port
 
         self._trainer.remove_callback(MLflowCallback)
         self._trainer.add_callback(self._callback)
@@ -268,7 +262,7 @@ class MLflowTracker() :
     def train(self) :
         """Train the model while tracking it with the MLflow UI.
         """
-        if (self._tracking_data_path is None) or (self._port is None) or (self._host is None):
+        if (self._tracking_data_path is None):
             raise ValueError('Error : MLflow tracking is not set up, please call the "setup" method !')
 
         with mlflow.start_run(run_name = self._tracking_name, log_system_metrics = self._system_metrics) :

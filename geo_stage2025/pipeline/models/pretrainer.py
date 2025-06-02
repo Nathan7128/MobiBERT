@@ -16,8 +16,8 @@ os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 
 import torch
 
-from transformers import (RobertaConfig, DebertaConfig, RobertaForMaskedLM, DebertaForMaskedLM, PreTrainedModel, DataCollatorForLanguageModeling,
-                          TrainingArguments)
+from transformers import (RobertaConfig, DebertaConfig, ModernBertConfig, RobertaForMaskedLM, DebertaForMaskedLM, ModernBertForMaskedLM,
+                          PreTrainedModel, DataCollatorForLanguageModeling, TrainingArguments)
 from transformers.trainer import Trainer
 
 from datasets import Dataset
@@ -96,11 +96,10 @@ class TrajPreTrainer(ABC):
         """Configure the training parameters, call the "_process_data" method and create the Hugging Face Trainer instance for model training.
         """
         if self._model is None :
-            raise ValueError("")
+            raise ValueError("Error: The Model must be instantied (using the config_model method) before configuring your training!")
 
 
-    def config_mlflow(self, model_params : list[str] = [], track_loss = True, system_metrics = True,
-                      host = "127.0.0.1", port = "8080"):
+    def config_mlflow(self, model_params : list[str] = [], track_loss = True, system_metrics = True):
         """Configure and create an MLflow tracker to be used during model training.
 
         Args:
@@ -125,8 +124,7 @@ class TrajPreTrainer(ABC):
         # Create and set up the MLflowTracker instance with the configuration specified by the user
         self._mlflow_tracker = MLflowTracker(trainer = self._trainer, model_params = model_params, tracking_metrics = loss,
                                              system_metrics = system_metrics, tracking_name = self._name)
-        self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlfow_data_path,
-                                   host = host, port = port)
+        self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlfow_data_path)
 
 
     def train(self):
@@ -192,14 +190,21 @@ class TrajPreTrainerDeberta(TrajPreTrainer) :
         self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset)
 
 
-    def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
+    def config_model(self, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
         # Create a dictionary containing the function's parameters
         model_params = locals().copy()
         model_params.pop("self")
         self._model_params = model_params
 
         # Create a Hugging Face model configuration instance
-        config = DebertaConfig(**model_params)
+        config = DebertaConfig(
+            max_position_embeddings = self._tokenizer.get_sequence_max_length(),
+            vocab_size = self._tokenizer.get_vocab_size(),
+            num_attention_heads = num_attention_heads,
+            num_hidden_layers = num_hidden_layers,
+            hidden_size = hidden_size,
+            intermediate_size = intermediate_size,
+        )
         # Set the vocabulary size based on the tokenizer
         config.vocab_size = len(self._tokenizer.get_tokenizer().get_vocab())
         # Create the PreTrainedModel instance
@@ -245,14 +250,21 @@ class TrajPreTrainerRoberta(TrajPreTrainer) :
         self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset)
 
 
-    def config_model(self, max_position_embeddings = 516, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
+    def config_model(self, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
         # Create a dictionary containing the function's parameters
         model_params = locals().copy()
         model_params.pop("self")
         self._model_params = model_params
 
         # Create a Hugging Face model configuration instance
-        config = RobertaConfig(**model_params)
+        config = RobertaConfig(
+            max_position_embeddings = self._tokenizer.get_sequence_max_length(),
+            vocab_size = self._tokenizer.get_vocab_size(),
+            num_attention_heads = num_attention_heads,
+            num_hidden_layers = num_hidden_layers,
+            hidden_size = hidden_size,
+            intermediate_size = intermediate_size,
+        )
         # Set the vocabulary size based on the tokenizer
         config.vocab_size = len(self._tokenizer.get_tokenizer().get_vocab())
         # Create the PreTrainedModel instance
@@ -276,6 +288,66 @@ class TrajPreTrainerRoberta(TrajPreTrainer) :
             save_total_limit = 20,
             prediction_loss_only = True,
             fp16 = True,
+            report_to = "mlflow" if use_mlflow else None,
+        )
+
+        # Preprocess the dataset before passing it to the model Trainer
+        self._process_data()
+
+        # Create the model Trainer instance
+        self._trainer = Trainer(model = self._model,
+                                args = training_args,
+                                data_collator = data_collator,
+                                train_dataset = self._processed_dataset)
+        
+
+
+class TrajPreTrainerModernBERT(TrajPreTrainer) :
+    def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
+        super().__init__(model_name, dataset, tokenizer)
+    
+
+    def _process_data(self):
+        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset)
+
+    
+    def config_model(self, num_attention_heads = 12, num_hidden_layers = 22, hidden_size = 768, intermediate_size = 1152):
+        # Create a dictionary containing the function's parameters
+        model_params = locals().copy()
+        model_params.pop("self")
+        self._model_params = model_params
+
+        # Create a Hugging Face model configuration instance
+        config = ModernBertConfig(
+            max_position_embeddings = self._tokenizer.get_sequence_max_length(),
+            vocab_size = self._tokenizer.get_vocab_size(),
+            num_attention_heads = num_attention_heads,
+            num_hidden_layers = num_hidden_layers,
+            hidden_size = hidden_size,
+            intermediate_size = intermediate_size,
+        )
+        # Set the vocabulary size based on the tokenizer
+        config.vocab_size = len(self._tokenizer.get_tokenizer().get_vocab())
+        # Create the PreTrainedModel instance
+        self._model = ModernBertForMaskedLM(config = config)
+
+
+    def config_training(self, use_mlflow = True, mlm_probability = 0.30, nb_epochs = 2, batch_size = 32):
+        super().config_training()
+
+        # Data Collator instance for Masked Language Modeling
+        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_tokenizer(), mlm = True,
+                                                        mlm_probability = mlm_probability)
+        
+        # Configure the traning arguments used to create the Trainer instance
+        training_args = TrainingArguments(
+            output_dir = os.path.join(_model_checkpoints_path, self._name),
+            overwrite_output_dir = True,
+            num_train_epochs = nb_epochs,
+            per_device_eval_batch_size = batch_size,
+            save_steps = 2000,
+            save_total_limit = 20,
+            prediction_loss_only = True,
             report_to = "mlflow" if use_mlflow else None,
         )
 
