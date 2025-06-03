@@ -34,7 +34,7 @@ class HuggingFaceDataset(ABC):
         """Class that implements a Hugging Face dataset associated with a trajectory dataset (Geolife, Gowalla, etc.).
 
         Each instance of this class allows retrieving the Pandas dataframe corresponding to the initial trajectory data,
-        the dataframe of processed data (spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
+        the dataframe of processed data (e.g., spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
         and the Hugging Face dataset version of the processed data.  
         This Hugging Face dataset aims to be used by a Deep Learning model (encoder).
 
@@ -76,7 +76,7 @@ class HuggingFaceDataset(ABC):
 
     @abstractmethod
     def _process_data(self):
-        """Process the initial trajectory data by simplifying trajectories, creating sequences (time series) usable for the model, etc.
+        """Process the initial trajectory data (e.g., simplifying trajectories, creating sequences (time series) usable for the model, etc.)
 
         The processed dataframe is ready to be transform to its Hugging Face version.
         """
@@ -185,9 +185,18 @@ class HuggingFaceDataset(ABC):
 
     
 
-class GeolifeHFDataset(HuggingFaceDataset):
+class GeolifeGeoHashed(HuggingFaceDataset):
 
-    def __init__(self, dataset_name : str = "geolife"):
+    def __init__(self, dataset_name : str = "geolife_geohashed"):
+        """Class implementing a Hugging Face dataset associated with the Geolife dataset.
+
+        This dataset class inherits from "HuggingFaceDataset".
+        Its main specificity lies in the data processing: trajectories are
+        encoded using the GeoHash method.
+
+        Args:
+                dataset_name (str): Name of the Hugging Face dataset used for storage.
+        """
         super().__init__(dataset_name = dataset_name)
 
     
@@ -212,9 +221,18 @@ class GeolifeHFDataset(HuggingFaceDataset):
 
 
 
-class GowallaHFDataset(HuggingFaceDataset):
+class GowallaGeoHashed(HuggingFaceDataset):
 
-    def __init__(self, dataset_name : str = "gowalla"):
+    def __init__(self, dataset_name : str = "gowalla_geohashed"):
+        """Class implementing a Hugging Face dataset associated with the Gowalla dataset.
+
+        This dataset class inherits from "HuggingFaceDataset".
+        Its main specificity lies in the data processing: trajectories are
+        encoded using the GeoHash method.
+
+        Args:
+                dataset_name (str): Name of the Hugging Face dataset used for storage.
+        """
         super().__init__(dataset_name = dataset_name)
 
 

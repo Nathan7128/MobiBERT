@@ -100,16 +100,16 @@ def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8
 
 class CustomMLflowCallbacks(MLflowCallback) :
 
-    def __init__(self, model_params : list[str], tracking_metrics = list[str]):
-        """Customized version of Hugging Face MLflow Callback, allowing modification of the tracking of the model parameters and metrics.
+    def __init__(self, params_to_log : dict[str], tracking_metrics = list[str]):
+        """Customized version of Hugging Face MLflow Callback, allowing modification of the tracking of the training parameters and metrics.
 
         Args:
-            model_params (list[str]): List of model parameters to track.
+            params_to_log (dict[str]): Dictionnary of training parameters to track.
             tracking_metrics (_type_, optional): List of model evaluation metrics to track. Defaults to list[str].
         """
         super().__init__()
         self._logger = logging.get_logger(__name__)
-        self._model_params = model_params
+        self._params_to_log = params_to_log
         self._tracking_metrics = tracking_metrics
 
     def setup(self, args, state, model):
@@ -147,40 +147,21 @@ class CustomMLflowCallbacks(MLflowCallback) :
                 self._ml_flow.start_run(run_name=args.run_name, nested=self._nested_run)
                 self._logger.debug(f"MLflow run started with run_id={self._ml_flow.active_run().info.run_id}")
                 self._auto_end_run = True
-            combined_dict = args.to_dict()
-            if hasattr(model, "config") and model.config is not None:
-                model_config = model.config.to_dict()
-                combined_dict = {**model_config, **combined_dict}
-            combined_dict = flatten_dict(combined_dict) if self._flatten_params else combined_dict
-            # remove params that are too long for MLflow
-            for name, value in list(combined_dict.items()):
-                # internally, all values are converted to str in MLflow
-                if len(str(value)) > self._MAX_PARAM_VAL_LENGTH:
-                    self._logger.warning(
-                        f'Trainer is attempting to log a value of "{value}" for key "{name}" as a parameter. MLflow\'s'
-                        " log_param() only accepts values no longer than 250 characters so we dropped this attribute."
-                        " You can use `MLFLOW_FLATTEN_PARAMS` environment variable to flatten the parameters and"
-                        " avoid this message."
-                    )
-                    del combined_dict[name]
-            # MLflow cannot log more than 100 values in one go, so we have to split it
-            combined_dict_items = list(combined_dict.items())
+
+            params_to_log = self._params_to_log
             if self._max_log_params and self._max_log_params.isdigit():
                 max_log_params = int(self._max_log_params)
-                if max_log_params < len(combined_dict_items):
+                if max_log_params < len(params_to_log):
                     self._logger.debug(
-                        f"Reducing the number of parameters to log from {len(combined_dict_items)} to {max_log_params}."
+                        f"Reducing the number of parameters to log from {len(params_to_log)} to {max_log_params}."
                     )
-                    combined_dict_items = combined_dict_items[:max_log_params]
-            for i in range(0, len(combined_dict_items), self._MAX_PARAMS_TAGS_PER_BATCH):
-                dict_all_items = dict(combined_dict_items[i : i + self._MAX_PARAMS_TAGS_PER_BATCH])
-                dict_items = {k: v for k, v in dict_all_items.items() if k in self._model_params}
-                if self._async_log:
-                    self._ml_flow.log_params(
-                        dict_items, synchronous=False
-                    )
-                else:
-                    self._ml_flow.log_params(dict_items)
+                    params_to_log = params_to_log[:max_log_params]
+            if self._async_log:
+                self._ml_flow.log_params(
+                    params_to_log, synchronous=False
+                )
+            else:
+                self._ml_flow.log_params(params_to_log)
             mlflow_tags = os.getenv("MLFLOW_TAGS", None)
             if mlflow_tags:
                 mlflow_tags = json.loads(mlflow_tags)
@@ -216,7 +197,7 @@ class CustomMLflowCallbacks(MLflowCallback) :
 
 class MLflowTracker() :
 
-    def __init__(self, trainer : Trainer, model_params : list[str], tracking_metrics : list[str],
+    def __init__(self, trainer : Trainer, params_to_log : dict[str], tracking_metrics : list[str],
                  system_metrics = True, tracking_name : str = None):
         """Class that allows tracking of model training with the MLflow UI.
 
@@ -226,15 +207,15 @@ class MLflowTracker() :
 
         Args:
             trainer (Trainer): Hugging Face model Trainer.
-            model_params (list[str]): List of model parameters to log (track) in MLflow for this tracking.
+            params_to_log (dict[str]): Dictionnary of training parameters to log (track) in MLflow for this tracking.
             tracking_metrics (list[str]): List of evaluation metrics used to track model training.
             system_metrics (bool, optional): Whether to log system metrics. Defaults to True.
             tracking_name (str, optional): Name of the run as displayed in the MLflow experiment. Defaults to None.
         """
         self._trainer = trainer
-        self._model_params = model_params
+        self._model_params = params_to_log
         self._tracking_metrics = tracking_metrics
-        self._callback = CustomMLflowCallbacks(model_params = model_params, tracking_metrics = tracking_metrics)
+        self._callback = CustomMLflowCallbacks(params_to_log = params_to_log, tracking_metrics = tracking_metrics)
         self._system_metrics = system_metrics
         self._tracking_name = tracking_name
         # Path to the directory containing the MLflow tracking data

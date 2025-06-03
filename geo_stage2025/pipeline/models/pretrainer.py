@@ -16,6 +16,8 @@ os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 
 import torch
 
+from typing import Literal
+
 from transformers import (RobertaConfig, DebertaConfig, ModernBertConfig, RobertaForMaskedLM, DebertaForMaskedLM, ModernBertForMaskedLM,
                           PreTrainedModel, DataCollatorForLanguageModeling, TrainingArguments)
 from transformers.trainer import Trainer
@@ -96,33 +98,26 @@ class TrajPreTrainer(ABC):
         """Configure the training parameters, call the "_process_data" method and create the Hugging Face Trainer instance for model training.
         """
         if self._model is None :
-            raise ValueError("Error: The Model must be instantied (using the config_model method) before configuring your training!")
+            raise ValueError("Error: The Model must be instantied before configuring your training!")
 
 
-    def config_mlflow(self, model_params : list[str] = [], track_loss = True, system_metrics = True):
+    def config_mlflow(self, params_to_log : dict[str] = None, track_loss = True, system_metrics = True):
         """Configure and create an MLflow tracker to be used during model training.
 
         Args:
-            model_params (list[str], optional): List of model parameters to be visualized in the MLflow UI.
-                Please call the "get_model_params" method to view the available model parameters. Defaults to [].
+            params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
+                Please call the "get_model_params" method to view the model parameters. Defaults to None.
             track_loss (bool, optional): Whether to track the loss during  model training. Defaults to True.
             system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
                 during model training. Defaults to True.
-            host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
-            port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
         """
         if self._trainer is None :
             raise ValueError('Error : you must configure the training of your model ("config_training" method) before configuring MLflow.')
 
-        # Check whether the elements of model_params are included in the available model parameters
-        for params in model_params :
-            if params not in self._model_params :
-                raise ValueError(f"Error : {params} is not included in the model's parameters : {list(self._model_params.keys())}")
-
         loss = "loss" if track_loss else None
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
-        self._mlflow_tracker = MLflowTracker(trainer = self._trainer, model_params = model_params, tracking_metrics = loss,
+        self._mlflow_tracker = MLflowTracker(trainer = self._trainer, params_to_log = params_to_log, tracking_metrics = loss,
                                              system_metrics = system_metrics, tracking_name = self._name)
         self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlfow_data_path)
 
@@ -162,13 +157,24 @@ class TrajPreTrainer(ABC):
         self._trainer.save_model(output_dir = self._model_path)
     
 
-    def get_model_params(self) :
-        """Return a dictionary containing the specified model parameters.
+    def get_model_params(self, choice : Literal["Configured", "All"] = "Configured") :
+        """Return a dictionary with either the configured model parameters or all avalaible model parameters.
+
+        Args:
+            choice (str, optional): If "Configured", returns only the parameters of the
+                model specified within the `config_model` function.  
+                If "All" is specified, returns all available model parameters
+                using the Hugging Face PreTrainedModel's `config` attribute.  
+                Defaults to "Configured".
         """
         if self._model_params is None :
             raise ValueError("Error : your model is not configured!")
         
-        return self._model_params
+        if choice == "Configured":
+            return self._model_params
+        
+        elif choice == "All":
+            return self._model.config
 
 
     def get_model(self) :
@@ -181,7 +187,7 @@ class TrajPreTrainer(ABC):
 
 
 
-class TrajPreTrainerDeberta(TrajPreTrainer) :
+class DebertaTrajPreTrainer(TrajPreTrainer) :
     def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
         super().__init__(model_name, dataset, tokenizer)
 
@@ -241,7 +247,7 @@ class TrajPreTrainerDeberta(TrajPreTrainer) :
 
 
 
-class TrajPreTrainerRoberta(TrajPreTrainer) :
+class RobertaTrajPreTrainer(TrajPreTrainer) :
     def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
         super().__init__(model_name, dataset, tokenizer)
 
@@ -302,7 +308,7 @@ class TrajPreTrainerRoberta(TrajPreTrainer) :
         
 
 
-class TrajPreTrainerModernBERT(TrajPreTrainer) :
+class ModernBERTTrajPreTrainer(TrajPreTrainer) :
     def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
         super().__init__(model_name, dataset, tokenizer)
     
