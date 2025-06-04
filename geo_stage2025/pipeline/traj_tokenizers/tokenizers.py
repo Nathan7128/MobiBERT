@@ -32,7 +32,7 @@ from pipeline.hf_datasets.datasets import HuggingFaceDataset
 
 class TrajTokenizer(ABC) :
     
-    def __init__(self, tokenizer_name : str, training_dataset : HuggingFaceDataset, vocab_size : int,
+    def __init__(self, tokenizer_name : str, dataset : HuggingFaceDataset, vocab_size : int,
                  sequences_max_length : int):
         """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
 
@@ -55,15 +55,22 @@ class TrajTokenizer(ABC) :
         self._sequences_max_length = sequences_max_length
 
         # Path to the specified dataset
-        dataset_path = os.path.dirname(training_dataset.get_dataset_path())
-        # Path to the tokenizer directory
+        dataset_path = os.path.dirname(dataset.get_dataset_path())
+        # Path to the tokenizer
         self._tokenizer_path = os.path.join(dataset_path, tokenizer_name)
         # Get the Hugging Face dataset object
-        self._training_dataset = training_dataset.get_hf_dataset()
+        self._dataset = dataset.get_hf_dataset()
 
         if os.path.exists(self._tokenizer_path) :
             # Load the saved tokenizer
-            self._tokenizer = AutoTokenizer.from_pretrained(self._tokenizer_path)
+            self._load_saved_tokenizer()
+
+
+    def _load_saved_tokenizer(self):
+        print("\nThis Tokenizer already exists in your local data. Loading...\n")
+        self._tokenizer = AutoTokenizer.from_pretrained(self._tokenizer_path)
+        self._vocab_size = self._tokenizer.vocab_size
+        self._sequences_max_length = self._tokenizer.model_max_length
 
 
     @abstractmethod
@@ -142,14 +149,19 @@ class TrajTokenizer(ABC) :
             padding_method = padding_method,
             )
         
-        return dataset.map(tokenizer_sequence_function, batched=True, remove_columns = ["text", "label", "timestamps"])
+        return dataset.map(tokenizer_sequence_function, batched=True)
 
 
 
 class RobertaTrajTokenizer(TrajTokenizer) :
-    def __init__(self, tokenizer_name = "roberta_tokenizer", training_dataset = None, vocab_size = 52000,
+
+    def __init__(self, tokenizer_name = "roberta_tokenizer", dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
-        super().__init__(tokenizer_name, training_dataset, vocab_size, sequences_max_length)
+        """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Roberta model.
+
+        See the TrajTokenizer documentation for additional information.
+        """
+        super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
 
     
     def _initialize(self):
@@ -160,14 +172,14 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
         # Train the initial tokenizer with the dataset
         BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._training_dataset),
+            batch_iterator(batch_size = 1000, dataset = self._dataset),
             vocab_size=self._vocab_size,
             special_tokens=["<s>", "<pad>", "</s>", "<unk>", "<mask>"]
         )
 
         # Create the final tokenizer with the correct architecture
         tokenizer = RobertaTokenizerFast(
-            tokenizer_object=BPE_tokenizer,
+            tokenizer_object=BPE_tokenizer._tokenizer,
             # Special tokens
             unk_token="<unk>",
             pad_token="<pad>",
@@ -192,9 +204,14 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
 
 class DebertaTrajTokenizer(TrajTokenizer) :
-    def __init__(self, tokenizer_name = "deberta_tokenizer", training_dataset = None, vocab_size = 52000,
+
+    def __init__(self, tokenizer_name = "deberta_tokenizer", dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
-        super().__init__(tokenizer_name, training_dataset, vocab_size, sequences_max_length)
+        """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Deberta model.
+
+        See the TrajTokenizer documentation for additional information.
+        """
+        super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
 
     
     def _initialize(self):
@@ -205,14 +222,14 @@ class DebertaTrajTokenizer(TrajTokenizer) :
 
         # Train the initial tokenizer with the dataset
         BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._training_dataset),
+            batch_iterator(batch_size = 1000, dataset = self._dataset),
             vocab_size=self._vocab_size,
             special_tokens=["[CLS]", "[SEP]", "[SEP]", "[UNK]", "[PAD]", "[MASK]"]
         )
 
         # Create the final tokenizer with the correct architecture
         tokenizer = DebertaTokenizerFast(
-            tokenizer_object=BPE_tokenizer,
+            tokenizer_object=BPE_tokenizer._tokenizer,
             # Special tokens
             bos_token = "[CLS]",
             eos_token = "[SEP]",

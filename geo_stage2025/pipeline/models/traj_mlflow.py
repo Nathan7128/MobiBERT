@@ -22,7 +22,7 @@ import os, platform
 import subprocess, socket
 
 from transformers.integrations.integration_utils import MLflowCallback
-from transformers.utils import logging, flatten_dict, ENV_VARS_TRUE_VALUES
+from transformers.utils import logging, ENV_VARS_TRUE_VALUES
 from transformers.trainer import Trainer
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------

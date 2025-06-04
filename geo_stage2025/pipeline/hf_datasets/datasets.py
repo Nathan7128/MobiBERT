@@ -23,7 +23,7 @@ from datasets import Dataset as hugging_face_dataset
 from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset
 
-from pipeline.utils import library_data_path
+from pipeline.utils import library_datasets_path
 from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
@@ -54,11 +54,16 @@ class HuggingFaceDataset(ABC):
         self._ids_to_labels : dict[int, str] = None
 
         # Path where the current dataset is stored
-        self._dataset_path = os.path.join(library_data_path, dataset_name, "hg_dataset")
+        self._dataset_path = os.path.join(library_datasets_path, dataset_name, "hg_dataset")
 
         if os.path.exists(self._dataset_path) :
             # Load the saved dataset
-            self._hf_dataset = hugging_face_dataset.load_from_disk(self._dataset_path)
+            self._load_saved_dataset()
+
+    
+    def _load_saved_dataset(self):
+        print("\nThis Dataset already exists in your local data. Loading...\n")
+        self._hf_dataset = hugging_face_dataset.load_from_disk(self._dataset_path)
 
 
     @abstractmethod

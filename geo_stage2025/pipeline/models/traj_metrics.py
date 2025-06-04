@@ -94,10 +94,9 @@ class TrajTop_K_Accuracy(TrajMetric):
     
     def compute(self, eval_pred : EvalPrediction) :
         logits_pred, labels = eval_pred
-        predictions = np.argmax(logits_pred, axis = -1)
         top_k_length = self._top_k_length
         # top_k_preds contains, for each sequence (each row), the input_ids corresponding to the top-k highest predicted logits
-        top_k_preds = np.argsort(predictions, axis=1)[:, -top_k_length:]
+        top_k_preds = np.argsort(logits_pred, axis=1)[:, -top_k_length:]
         # zip allows us to create a list of n tuples, where n = min(len(references), (top_k_preds))
         # and each tuple contains the i-th elements of references & top_k_preds for i = 1, ..., n
         top_k_accuracy = np.mean([ref in top_k for ref, top_k in zip(labels, top_k_preds)])
@@ -113,10 +112,9 @@ class TrajTop_K_F1(TrajMetric):
     
     def compute(self, eval_pred : EvalPrediction) :
         logits_pred, labels = eval_pred
-        predictions = np.argmax(logits_pred, axis = -1)
         top_k_length = self._top_k_length
         # Get indices of top-k predictions using argpartition for efficiency
-        top_k_preds = np.argpartition(predictions, -top_k_length, axis=1)[:, -top_k_length:]
+        top_k_preds = np.argpartition(logits_pred, -top_k_length, axis=1)[:, -top_k_length:]
         # top_k_preds contains, for each row, the top-k labels with the highest predicted logit
         # -> for each row, the first column corresponds to the label with the k-st highest predicted logit,
         # the second column to the (k - 1)-st highest, ..., and the last column to the highest predicted logit.
