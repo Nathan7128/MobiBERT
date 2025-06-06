@@ -13,12 +13,14 @@ sys.path.append("geo_stage2025")
 import os
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 
+import json
+
 from typing import Literal
 
 from abc import abstractmethod
 
 from transformers import (RobertaConfig, DebertaConfig, ModernBertConfig, RobertaForMaskedLM, DebertaForMaskedLM, ModernBertForMaskedLM,
-                          DataCollatorForLanguageModeling, TrainingArguments)
+                          DataCollatorForLanguageModeling, TrainingArguments, AutoModelForPreTraining)
 from transformers.trainer import Trainer
 
 # Internal libraries
@@ -38,29 +40,59 @@ _model_checkpoints_path = os.path.join(pretrained_models_path, "checkpoints")
 
 class TrajPreTrainer(TrajModel):
 
-    def __init__(self, model_name : str, dataset : HuggingFaceDataset, tokenizer : TrajTokenizer):
+    def __init__(self, model_name : str, dataset : HuggingFaceDataset = None, tokenizer : TrajTokenizer = None):
         """Class that inherits from TrajModel and represents a Hugging Face pre-trainer model used for trajectory data processing.
 
         The pre-training technique used is the Masked Language Modeling, derived from self-supervised learning.  
-        See the TrajModel documentation for additional information.
+        See the TrajModel documentation for additional information.  
+        If a pre-trained model with the same name as "model_name" already exists in your local data, then
+        the model will be automatically loaded, along with the tokenizer used to process data and the previous specified dataset.
 
         Args:
             model_name (str): Name used to store the model in the local library data storage
-            dataset (HuggingFaceDataset): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
-                In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model.
-            tokenizer (TrajTokenizer): Tokenizer used to process the data before it is used for model training.
+            dataset (HuggingFaceDataset, optional): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
+                In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model. Defaults to None.
+            tokenizer (TrajTokenizer, optional): Tokenizer used to process the data before it is used for model training. Defaults to None.
         """
         super().__init__(model_name = model_name, dataset = dataset, tokenizer = tokenizer)
-
-        # Path to the pre-trained model
-        self._model_path = os.path.join(pretrained_models_path, model_name)
         
         # Tokenizer used to preprocess the dataset
         self._tokenizer = tokenizer
 
         # Key model paremeters (only those configurable by the user)
         self._model_params : dict[str] = None
+
+        # Path to the pre-trained model
+        self._model_path = os.path.join(pretrained_models_path, model_name)
+        # Path to the JSON file that contains additional information to be saved with the model
+        self._model_info_path = os.path.join(self._model_path, "model_info.json")
+
+        if os.path.exists(self._model_path):
+            self._load_saved_model()
+        elif dataset is None:
+            raise ValueError("Error: you must specify a dataset to train your model!")
+        elif tokenizer is None:
+            raise ValueError("Error: you must specify a tokenizer to process your data!")
+
+
+    def _load_saved_model(self):
+        self._model = AutoModelForPreTraining.from_pretrained(self._model_path)
+        with open(self._model_info_path, mode = "r") as file:
+            model_info = json.load(file)
+        self._tokenizer = 
     
+    def save(self):
+        super().save()
+
+        model_info = {
+            "dataset_name" : self._dataset.get_name(),
+            "tokenizer_name" : self._tokenizer.get_name(),
+            "model_params" : self._model_params
+        }
+
+        with open(self._model_info_path, "w") as file:
+            json.dump(obj = model_info, fp = self._model_info_path)
+
 
     @abstractmethod
     def config_model(self):

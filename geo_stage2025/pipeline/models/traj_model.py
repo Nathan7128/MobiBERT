@@ -28,7 +28,7 @@ from pipeline.models.traj_mlflow import MLflowTracker
 
 class TrajModel(ABC):
 
-    def __init__(self, model_name : str, dataset : HuggingFaceDataset):
+    def __init__(self, model_name : str, dataset : HuggingFaceDataset = None):
         """Class that represents a Hugging Face model used for trajectory data processing.
 
         This class allows to implement various model architectures with different hyperparameters (e.g., Roberta, Deberta, etc.).  
@@ -39,8 +39,8 @@ class TrajModel(ABC):
 
         Args:
             model_name (str): Name used to store the model in the local library data storage
-            dataset (HuggingFaceDataset): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
-                In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model.
+            dataset (HuggingFaceDataset, optional): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
+                In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model. Defaults to None.
         """
         # Name of the model used to store it in the models folder.
         self._name = model_name
@@ -122,6 +122,7 @@ class TrajModel(ABC):
 
         The model is saved with the Hugging Face "save_model" function and can
         be retrieved using the specified "model_name" from the local data storage.
+        This method can be overridden to save additional model information (e.g., the TrajTokenizer instance used to process data).
         """
         if self._trainer is None :
             raise ValueError("Error : you must configure the Trainer of your model before saving it!")
@@ -130,7 +131,7 @@ class TrajModel(ABC):
 
 
     def get_model(self) :
-        """Return the model architecture (Hugging Face Model instance).
+        """Return the model architecture (Hugging Face PreTrainedModel instance).
         """
         if self._model is None :
             raise ValueError("Error : your model is not instantied!")

@@ -8,6 +8,8 @@ This Python module contains the implementation of the custom Hugging Face datase
 
 import os
 
+import json
+
 import sys
 sys.path.append("geo_stage2025")
 
@@ -23,7 +25,7 @@ from datasets import Dataset as hugging_face_dataset
 from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset
 
-from pipeline.utils import library_datasets_path
+from pipeline.utils import library_datasets_path, get_module_classes
 from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
@@ -41,6 +43,13 @@ class HuggingFaceDataset(ABC):
         Args:
                 dataset_name (str): Name of the Hugging Face dataset used for storage.
         """
+        # Name of the dataset
+        self._name = dataset_name
+        # Path where the current dataset is stored
+        self._dataset_path = os.path.join(library_datasets_path, dataset_name, "hg_dataset")
+        # JSON file containing additional information about the HuggingFaceDataset instance
+        self._extra_info_path = os.path.join(self._dataset_path, "extra_info.json")
+        
         # Initial trajectory dataframe before processing it to create its Hugging Face version
         self._initial_dataframe : pd.DataFrame = None
         # Processed trajectory dataframe ready to be transform to a Hugging Face dataset
@@ -53,18 +62,49 @@ class HuggingFaceDataset(ABC):
         # Same dictionnary as "labels_to_ids" but with keys and values reversed
         self._ids_to_labels : dict[int, str] = None
 
-        # Path where the current dataset is stored
-        self._dataset_path = os.path.join(library_datasets_path, dataset_name, "hg_dataset")
 
-        if os.path.exists(self._dataset_path) :
-            # Load the saved dataset
-            self._load_saved_dataset()
-
+    @staticmethod
+    def load_from_file(dataset_path : str = None):
+        if not(os.path.exists(dataset_path)):
+            raise FileExistsError("Error: no dataset is stored here!")
     
-    def _load_saved_dataset(self):
-        print("\nThis Dataset already exists in your local data. Loading...\n")
-        self._hf_dataset = hugging_face_dataset.load_from_disk(self._dataset_path)
+        extra_info_path = os.path.join(dataset_path, "extra_info.json")
+        with open(extra_info_path, "r") as f:
+            extra_info = json.load(f)
+        
+        dataset_classes = get_module_classes(sys.modules[__name__])
+        dataset_class = dataset_classes[extra_info["class"]]
+        dataset_name = extra_info["name"]
+        dataset = dataset_class(dataset_name = dataset_name, __load_existing = True)
+        dataset._hf_dataset = hugging_face_dataset.load_from_disk(dataset_path = dataset_path)
 
+        return dataset
+    
+
+    def save(self) :
+        """Save the Hugging Face dataset to a directory that contains all the data related to the used dataset.
+        This method also saves additional information about the dataset, such as its specified name, the name of its class, etc.
+        """
+        # Create the Hugging Face dataset if it doesn't exist
+        if self._hf_dataset is None :
+            self._create_hf_dataset()
+
+        # Save the dataset : exception if it already exists
+        try :        
+            self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
+
+        except PermissionError :
+            print(f"""Error: this HuggingFaceDataset already exists : {self._dataset_path}!
+                  Please delete it from your files or load it using HuggingFaceDataset.load_from_file method.""")
+
+        extra_info = {
+            "name" : self._name,
+            "class" : self.__class__.__name__
+        }
+
+        with open(self._extra_info_path, "w") as f:
+            json.dump(obj = extra_info, fp = f)
+    
 
     @abstractmethod
     def _load_data(self):
@@ -102,6 +142,12 @@ class HuggingFaceDataset(ABC):
         print("\nCREATING HUGGING FACE DATASET...\n")
 
         self._hf_dataset = hugging_face_dataset.from_pandas(self._processed_dataframe)
+
+
+    def get_name(self):
+        """Return the name of the HuggingFaceDataset instance.
+        """
+        return self._name
     
 
     def get_initial_dataframe(self) -> pd.DataFrame:
@@ -162,25 +208,9 @@ class HuggingFaceDataset(ABC):
             self._ids_to_labels = {i: v for v, i in self.get_labels_to_ids().items()}
         
         return self._ids_to_labels
-    
-
-    def save(self) :
-        """Save the Hugging Face dataset to a directory that contains all the data related to the used dataset.
-        """
-        # Create the Hugging Face dataset if it doesn't exist
-        if self._hf_dataset is None :
-            self._create_hf_dataset()
-
-        # Save the dataset : exception if it already exists
-        try :        
-            self._hf_dataset.save_to_disk(dataset_path = self._dataset_path)
-
-        except PermissionError :
-            print(f"Error : this Hugging Face dataset already exists : {self._dataset_path}")
         
 
-
-    def get_dataset_path(self) :
+    def get_path(self) :
         """_summary_
 
         Returns:
