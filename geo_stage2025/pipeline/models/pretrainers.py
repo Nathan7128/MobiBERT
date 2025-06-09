@@ -26,7 +26,7 @@ from transformers.trainer import Trainer
 # Internal libraries
 
 from pipeline.utils import mlfow_data_path
-from pipeline.hf_datasets.datasets import HuggingFaceDataset
+from pipeline.hf_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.models.traj_mlflow import MLflowTracker
 from pipeline.models.utils import pretrained_models_path
@@ -40,7 +40,7 @@ _model_checkpoints_path = os.path.join(pretrained_models_path, "checkpoints")
 
 class TrajPreTrainer(TrajModel):
 
-    def __init__(self, model_name : str, dataset : HuggingFaceDataset = None, tokenizer : TrajTokenizer = None):
+    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset = None, tokenizer : TrajTokenizer = None):
         """Class that inherits from TrajModel and represents a Hugging Face pre-trainer model used for trajectory data processing.
 
         The pre-training technique used is the Masked Language Modeling, derived from self-supervised learning.  
@@ -50,7 +50,7 @@ class TrajPreTrainer(TrajModel):
 
         Args:
             model_name (str): Name used to store the model in the local library data storage
-            dataset (HuggingFaceDataset, optional): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
+            dataset (HuggingFaceTrajDataset, optional): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
                 In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model. Defaults to None.
             tokenizer (TrajTokenizer, optional): Tokenizer used to process the data before it is used for model training. Defaults to None.
         """
@@ -73,6 +73,21 @@ class TrajPreTrainer(TrajModel):
             raise ValueError("Error: you must specify a dataset to train your model!")
         elif tokenizer is None:
             raise ValueError("Error: you must specify a tokenizer to process your data!")
+        
+    
+    @staticmethod
+    def load_from_file(model_path = None):
+        if not(os.path.exists(model_path)):
+            raise FileExistsError("Error: No TrajModel is stored here!")
+    
+        extra_info_path = os.path.join(model_path, "extra_info.json")
+        with open(extra_info_path, "r") as f:
+            extra_info = json.load(f)
+
+        model_classes = get_module_classes(sys.modules[__name__])
+        model_class : type[TrajModel] = model_classes[extra_info["class"]]
+
+        dataset = HuggingFaceTrajDataset.load_from_file(dataset_path = extra_info["dataset_path"])
 
 
     def _load_saved_model(self):

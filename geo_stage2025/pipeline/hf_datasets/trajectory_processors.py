@@ -109,9 +109,9 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
     which is a principle of self-supervised learning.
 
     The created dataframe will contain, for each sequence, the following information (columns):
-        - "label" : user id associated with the sequence
-        - "text" : list of encoded coordinates (longitude and latitude) composing the sequence
-        - "timestamps" : list of timestamps (in seconds) associated with each location (encoded coordinates) in the sequence
+    - "label" : user id associated with the sequence
+    - "text" : list of encoded coordinates (longitude and latitude) composing the sequence
+    - "timestamps" : list of timestamps (in seconds) associated with each location (encoded coordinates) in the sequence
 
     Args:
         dataframe (pd.DataFrame): Dataframe of trajectory data.

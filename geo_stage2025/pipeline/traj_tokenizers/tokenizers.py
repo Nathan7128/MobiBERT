@@ -11,6 +11,8 @@ sys.path.append("geo_stage2025")
 
 import os
 
+import json
+
 from abc import ABC, abstractmethod
 
 from functools import partial
@@ -27,65 +29,102 @@ from datasets import Dataset
 
 from pipeline.utils import get_module_classes
 from pipeline.traj_tokenizers.utils import batch_iterator
-from pipeline.hf_datasets.datasets import HuggingFaceDataset
+from pipeline.hf_datasets.datasets import HuggingFaceTrajDataset
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajTokenizer(ABC) :
     
-    def __init__(self, tokenizer_name : str, dataset : HuggingFaceDataset = None, vocab_size : int = None,
+    def __init__(self, tokenizer_name : str, dataset : HuggingFaceTrajDataset = None, vocab_size : int = None,
                  sequences_max_length : int = None):
         """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
 
         This tokenizer is initialized and pre-trained within this class,
         and can be used to tokenize encoded spatio-temporal sequences.  
         Each tokenizer can have multiple versions (one per dataset).  
-        If a tokenizer with the same "tokenizer_name" already exists for the
-        same dataset, it will automatically be loaded from files.
 
         Args:
             tokenizer_name (str): Name of the tokenizer used for storage.
-            dataset (HuggingFaceDataset, optional): Hugging Face dataset used to train the tokenizer. Defaults to None.
+            dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
             vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to None.
             sequences_max_length (int, optional): Maximum number of tokens per sequence. Defaults to None.
         """
-
         if dataset is None:
-            raise ValueError("Error: you must specify a HuggingFaceDataset to instantiate your tokenizer!")
+            raise ValueError("Error: You must specify a HuggingFaceDataset to instantiate your tokenizer!")
+        
+        if vocab_size is None or sequences_max_length is None:
+            raise ValueError("Error: You must specify the size of the token vocabulary and the maximum length of the sequences!")
+
+        # Name of the tokenizer
+        self._name = tokenizer_name
+        # Directory containing the TrajTokenizer data
+        self._tokenizer_dir = os.path.join(dataset.get_path(), tokenizer_name)
+        # Path to the Hugging Face tokenizer
+        self._hf_tokenizer_path = os.path.join(self._tokenizer_dir, "hf_tokenizer")
+        # Path to the JSON file containing additional information about the TrajTokenizer instance
+        self._extra_info_path = os.path.join(self._tokenizer_dir, "tokenizer_extra_info.json")
 
         # Final Hugging Face tokenizer
-        self._tokenizer : PreTrainedTokenizerBase = None
+        self._hf_tokenizer : PreTrainedTokenizerBase = None
 
         self._vocab_size = vocab_size
         self._sequences_max_length = sequences_max_length
 
-        # Path to the specified dataset
-        dataset_path = os.path.dirname(dataset.get_path())
-        # Name of the tokenizer
-        self._name = tokenizer_name
-        # Path to the tokenizer
-        self._tokenizer_path = os.path.join(dataset_path, tokenizer_name)
-        # Get the Hugging Face dataset object
-        self._dataset = dataset.get_hf_dataset()
-
-        if os.path.exists(self._tokenizer_path) :
-            # Load the saved tokenizer
-            self._load_saved_tokenizer()
+        # HuggingFaceTrajDataset instance
+        self._dataset = dataset
+        # Hugging Face dataset instance
+        self._hf_dataset = dataset.get_hf_dataset()
 
 
     @staticmethod
-    def load_from_file():
-        tokenizer_classes = get_module_classes(module = sys.modules[__name__])
-        return tokenizer_classes
+    def load_from_file(tokenizer_dir : str = None):
+        if not(os.path.exists(tokenizer_dir)):
+            raise FileExistsError("Error: No TrajTokenizer is stored here!")
+    
+        extra_info_path = os.path.join(tokenizer_dir, "tokenizer_extra_info.json")
+        with open(extra_info_path, "r") as f:
+            extra_info = json.load(f)
+
+        tokenizer_classes = get_module_classes(sys.modules[__name__])
+        tokenizer_class : type[TrajTokenizer] = tokenizer_classes[extra_info["class"]]
+
+        dataset = HuggingFaceTrajDataset.load_from_file(dataset_path = extra_info["dataset_dir"])
+
+        hf_tokenizer_path = os.path.join(tokenizer_dir, "hf_tokenizer")
+        hf_tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path = hf_tokenizer_path)
+        vocab_size = hf_tokenizer.vocab_size
+        sequences_max_length = hf_tokenizer.model_max_length
+
+        tokenizer = tokenizer_class(tokenizer_name = extra_info["name"], dataset = dataset, vocab_size = vocab_size,
+                                    sequences_max_length = sequences_max_length)
+        tokenizer._hf_tokenizer = hf_tokenizer
         
+        return tokenizer
 
 
-    def _load_saved_tokenizer(self):
-        print("\nThis Tokenizer already exists in your local data. Loading...\n")
-        self._tokenizer = AutoTokenizer.from_pretrained(self._tokenizer_path)
-        self._vocab_size = self._tokenizer.vocab_size
-        self._sequences_max_length = self._tokenizer.model_max_length
+    def save(self) :
+        """Save the Hugging Face pre-trained tokenizer to a directory that contains all the data related to the used dataset.
+        """
+        if self._hf_tokenizer is None :
+            self._initialize()
 
+        # Save the HuggingFaceTrajDataset if it is not yet saved in the local data
+        if not(os.path.exists(self._dataset.get_dir()))
+
+        if os.path.exists(self._tokenizer_dir):
+            raise FileExistsError(f"""Error: this TrajTokenizer already exists: {self._tokenizer_dir}!
+                                  Please delete it from your files or load it using TrajTokenizer.load_from_file method.""")
+        self._hf_tokenizer.save_pretrained(self._hf_tokenizer_path)
+
+        extra_info = {
+            "name" : self._name,
+            "class" : self.__class__.__name__,
+            "dataset_dir" : self._dataset.get_dir()
+        }
+
+        with open(self._extra_info_path, "w") as f:
+            json.dump(obj = extra_info, fp = f)
+        
 
     @abstractmethod
     def _initialize(self) :
@@ -94,7 +133,7 @@ class TrajTokenizer(ABC) :
         This method must be implemented in subclasses of TrajTokenizer, as the tokenizer architecture depends on
         the tokenization algorithm, special tokens, post-processing method, and other components.
         """
-        print("\nINITIALIZING TOKENIZER...\n")
+        print("\nINITIALIZING HUGGING FACE TOKENIZER...\n")
 
 
     def get_name(self):
@@ -106,36 +145,10 @@ class TrajTokenizer(ABC) :
     def get_hf_tokenizer(self) :
         """Return the Hugging Face pre-trained tokenizer.
         """
-        if self._tokenizer is None :
+        if self._hf_tokenizer is None :
             self._initialize()
 
-        return self._tokenizer
-
-
-    def save(self) :
-        """Save the Hugging Face pre-trained tokenizer to a directory that contains all the data related to the used dataset.
-        """
-        if self._tokenizer is None :
-            self._initialize()
-        
-        self._tokenizer.save_pretrained(self._tokenizer_path)
-
-
-    def tokenize_sequence(self, sequence, truncation = True, padding_method = "max_length"):
-        """Return a tokenized version of the given text sequence.
-
-        The input text sequence should be contained in the "text" column of the dataset.
-
-        Args:
-            sequence (_type_): Text sequence to tokenize (e.g., encoded spatio-temporal sequence)
-            truncation (bool, optional): Whether to truncate the sequence if it is too long. Defaults to True.
-            padding_method (str, optional): Padding strategy to use. Defaults to "max_length".
-        """
-        if self._tokenizer is None :
-            self._initialize()
-
-        return self._tokenizer(text = sequence["text"], truncation = truncation, padding = padding_method,
-                               max_length = self._sequences_max_length)
+        return self._hf_tokenizer
     
 
     def get_sequence_max_length(self):
@@ -148,6 +161,23 @@ class TrajTokenizer(ABC) :
         """Return the size of the token vocabulary (the number of possible tokens).
         """
         return self._vocab_size
+
+
+    def tokenize_sequence(self, sequence, truncation = True, padding_method = "max_length"):
+        """Return a tokenized version of the given text sequence.
+
+        The input text sequence should be contained in the "text" column of the dataset.
+
+        Args:
+            sequence (_type_): Sequence that contains the text to tokenize (e.g., encoded spatio-temporal sequence)
+            truncation (bool, optional): Whether to truncate the sequence if it is too long. Defaults to True.
+            padding_method (str, optional): Padding strategy to use. Defaults to "max_length".
+        """
+        if self._hf_tokenizer is None :
+            self._initialize()
+
+        return self._hf_tokenizer(text = sequence["text"], truncation = truncation, padding = padding_method,
+                               max_length = self._sequences_max_length)
     
 
     def tokenize_dataset(self, dataset : Dataset, truncation = True, padding_method = "max_length"):
@@ -160,7 +190,7 @@ class TrajTokenizer(ABC) :
             truncation (bool, optional): Whether to truncate the sequences that are too long. Defaults to True.
             padding_method (str, optional): Padding strategy to use. Defaults to "max_length".
         """
-        if self._tokenizer is None :
+        if self._hf_tokenizer is None :
             self._initialize()
 
         tokenizer_sequence_function = partial(
@@ -192,7 +222,7 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
         # Train the initial tokenizer with the dataset
         BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._dataset),
+            batch_iterator(batch_size = 1000, dataset = self._hf_dataset),
             vocab_size=self._vocab_size,
             special_tokens=["<s>", "<pad>", "</s>", "<unk>", "<mask>"]
         )
@@ -219,7 +249,7 @@ class RobertaTrajTokenizer(TrajTokenizer) :
             ("<s>", BPE_tokenizer.token_to_id("<s>")),
         )
 
-        self._tokenizer = tokenizer
+        self._hf_tokenizer = tokenizer
 
 
 
@@ -242,7 +272,7 @@ class DebertaTrajTokenizer(TrajTokenizer) :
 
         # Train the initial tokenizer with the dataset
         BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._dataset),
+            batch_iterator(batch_size = 1000, dataset = self._hf_dataset),
             vocab_size=self._vocab_size,
             special_tokens=["[CLS]", "[SEP]", "[SEP]", "[UNK]", "[PAD]", "[MASK]"]
         )
@@ -271,13 +301,4 @@ class DebertaTrajTokenizer(TrajTokenizer) :
             ("[CLS]", BPE_tokenizer.token_to_id("[CLS]")),
         )
 
-        self._tokenizer = tokenizer
-
-# --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
-
-# def load_from_file(tokenizer_path : str = None):
-#     tokenizer_classes = 
-#     tokenizer = 
-#     self._tokenizer = AutoTokenizer.from_pretrained(self._tokenizer_path)
-#     self._vocab_size = self._tokenizer.vocab_size
-#     self._sequences_max_length = self._tokenizer.model_max_length 
+        self._hf_tokenizer = tokenizer
