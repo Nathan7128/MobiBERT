@@ -9,78 +9,137 @@ These models are implemented to process trajectory data.
 
 import os
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
-
-from functools import partial
-
 import sys
 sys.path.append("geo_stage2025")
+import json
 
 from transformers import (PreTrainedModel, AutoModelForSequenceClassification, TrainingArguments)
 from transformers.trainer import Trainer
 from transformers.trainer_utils import EvalPrediction
-
 from datasets import Dataset
-
 
 # Internal libraries
 
-from pipeline.models.traj_model import TrajModel
-from pipeline.hf_traj_datasets.datasets import HuggingFaceDataset
+from pipeline import hf_traj_datasets
+from pipeline.traj_models import pre_trained_models
+from pipeline.utils import mlflow_data_dir, get_module_classes
+from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
-from pipeline.models.utils import pretrained_models_path, finetuned_models_path
-from pipeline.utils import mlfow_data_path
-from pipeline.models.traj_mlflow import MLflowTracker
-from pipeline.models.traj_metrics import TrajMetric
+from pipeline.traj_models.traj_model import TrajModel
+from pipeline.traj_models.pre_trained_models import TrajPreTrainedModel
+from pipeline.traj_models.utils import pre_trained_models_dir, fine_tuned_models_dir, hf_model_dirname, extra_info_filename
+from pipeline.traj_models.traj_mlflow import MLflowTracker
+from pipeline.traj_models.traj_metrics import TrajMetric
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
-_model_checkpoints_path = os.path.join(finetuned_models_path, "checkpoints")
+_model_checkpoints_path = os.path.join(fine_tuned_models_dir, "checkpoints")
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
-class TrajFineTuner(TrajModel):
+class TrajFineTunedModel(TrajModel):
 
-    def __init__(self, model_name : str, dataset : HuggingFaceDataset):
-        """_summary_
+    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset = None, pre_trained_model : TrajPreTrainedModel = None):
+        if pre_trained_model is None:
+            raise ValueError("Error: You must specify a TrajPreTrainedModel to be fine-tuned!")
+        super().__init__(model_name = model_name, dataset = dataset)
 
-        Args:
-            model_name (str): _description_
-            dataset (HuggingFaceDataset): _description_
-            tokenizer (TrajTokenizer): _description_
-        """
-        super().__init__(model_name = model_name, dataset = dataset, tokenizer = tokenizer)
+        # Directory containing the data related to this TrajFineTunedModel
+        self._model_dir = os.path.join(fine_tuned_models_dir, model_name)
+        # Path to the Hugging Face PreTrained model
+        self._hf_model_path : str = os.path.join(self._model_dir, hf_model_dirname)
+        # Path to the JSON file containing additional information about the TrajFineTunedModel instance
+        self._extra_info_path = os.path.join(self._model_dir, extra_info_filename)
 
-        # Path to the fine-tuned model
-        self._model_path = os.path.join(finetuned_models_path, model_name)
-        # Path to the pre-trained model to be fine-tuned
-        self._pretrained_model_path = os.path.join(pretrained_models_path, model_name)
+        # TrajPreTrainedModel (instance) to be fine-tuned
+        self._pre_trained_model = pre_trained_model
 
         # Load the pre-trained model to be fine-tuned
-        self._model = self._load_pretrained_model()
+        self._model = self._load_pre_trained_model()
+        # Key model parameters specified during pre-trained model configuration
+        self._model_params = pre_trained_model.get_model_params(choice = "Configured")
 
+        # HuggingFaceTrajDataset use to fine-tune the pre-trained model
+        self._dataset = dataset
         # Dataset used to train the model
         self._train_dataset : Dataset = None
         # Dataset used for model evaluation
         self._eval_dataset : Dataset = None
         # Dataset used to test the model
         self._test_dataset : Dataset = None
+        
+        # Tokenizer used to preprocess the dataset
+        self._tokenizer = pre_trained_model.get_traj_tokenizer()
 
         # List of metrics (TrajMetric instances) used for model evaluation during training
         self._eval_metrics : list[TrajMetric] = None
 
-
-    # Load the Hugging Face PreTrainedModel using the specified pre-trained model name
-    def _load_pretrained_model(self) -> PreTrainedModel :
-        if not os.path.exists(self._pretrained_model_path):
-            raise FileExistsError("Error: The specified pre-trained model does not exist in your local data!")
         
-        return AutoModelForSequenceClassification.from_pretrained(
-            pretrained_model_name_or_path = self._pretrained_model_path,
+    @staticmethod
+    def load_from_file(model_dir):
+        if not(os.path.exists(model_dir)):
+            raise FileNotFoundError("Error: No TrajFineTunedModel is stored here!")
+    
+        extra_info_path = os.path.join(model_dir, extra_info_filename)
+        with open(extra_info_path, "r") as f:
+            extra_info = json.load(f)
+
+        model_classes = get_module_classes(sys.modules[__name__])
+        model_class : type[TrajFineTunedModel] = model_classes[extra_info["class"]]
+
+        dataset_dir = extra_info["dataset_dir"]
+        if os.path.exists(dataset_dir):
+            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
+        else :
+            dataset_name = extra_info["dataset_name"]
+            dataset_classes = get_module_classes(hf_traj_datasets)
+            dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["dataset_class"]]
+            dataset = dataset_class(dataset_name = dataset_name)
+
+        pre_trained_model_dir = extra_info["pre_trained_model_dir"]
+        if os.path.exists(pre_trained_model_dir):
+            pre_trained_model = TrajPreTrainedModel.load_from_file(model_dir = pre_trained_model_dir)
+        else :
+            pre_trained_model_name = extra_info["pre_trained_model_name"]
+            pre_trained_model_classes = get_module_classes(pre_trained_models)
+            pre_trained_model_class : type[TrajPreTrainedModel] = pre_trained_model_classes[extra_info["pre_trained_model_class"]]
+            pre_trained_model = pre_trained_model_class(model_name = pre_trained_model_name, d)
+
+        traj_model = model_class(model_name = extra_info["name"], dataset = dataset, tokenizer = tokenizer)
+        hf_model_path = os.path.join(model_dir, hf_model_dirname)
+        traj_model._model = AutoModelForPreTraining.from_pretrained(pretrained_model_name_or_path = hf_model_path)
+        traj_model._model_params = extra_info["model_params"]
+        
+
+    def save(self):
+        super().save()
+
+        model_info = {
+            "name" : self._name,
+            "model_params" : self._model_params,
+            "dataset_dir" : self._dataset.get_dir(),
+            "dataset_name" : self._dataset.get_name(),
+            "dataset_class" : self._dataset.__class__.__name__,
+            "pre_trained_model_dir" : self._pre_trained_model.get_dir(),
+            "pre_trained_model_name" : self._pre_trained_model.get_name(),
+            "pre_trained_model_class" : self._pre_trained_model.__class__.__name__,
+        }
+
+        with open(self._extra_info_path, "w") as file:
+            json.dump(obj = model_info, fp = self._extra_info_path)
+
+
+    def _load_pre_trained_model(self) :
+        hf_pre_trained_model_path = os.path.join(self._pre_trained_model.get_dir(), hf_model_dirname)
+        hf_model : PreTrainedModel = AutoModelForSequenceClassification.from_pre_trained(
+            pre_trained_model_name_or_path = hf_pre_trained_model_path,
             num_labels = self._dataset.get_nb_users(),
             id2label = self._dataset.get_ids_to_labels(),
             label2id = self._dataset.get_labels_to_ids(),
             output_attentions = False
         )
+
+        return hf_model
     
 
     def set_eval_metrics(self, list_metrics: list[TrajMetric] = None):
@@ -111,15 +170,15 @@ class TrajFineTuner(TrajModel):
         # Create and set up the MLflowTracker instance with the configuration specified by the user
         self._mlflow_tracker = MLflowTracker(trainer = self._trainer, params_to_log = params_to_log, tracking_metrics = tracking_metrics,
                                              system_metrics = system_metrics, tracking_name = self._name)
-        self._mlflow_tracker.setup(experiment_name = "Fine-tuned Models", tracking_data_path = mlfow_data_path)
+        self._mlflow_tracker.setup(experiment_name = "Fine-tuned Models", tracking_data_path = mlflow_data_dir)
 
         self._list_trackers.append("mlflow")
         
 
 
-class TrajFineTunerDeberta(TrajFineTuner):
+class DebertaTrajFineTuned(TrajFineTunedModel):
 
-    def __init__(self, model_name : str, dataset : HuggingFaceDataset, tokenizer : TrajTokenizer):
+    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset, tokenizer : TrajTokenizer):
         super().__init__(model_name, dataset, tokenizer)
 
 

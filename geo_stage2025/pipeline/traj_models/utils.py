@@ -7,7 +7,6 @@ This Python module contains variables, functions, and other elements that may be
 # External libraries
 
 import os
-
 import sys
 sys.path.append("geo_stage2025")
 
@@ -15,19 +14,25 @@ from transformers.trainer_utils import EvalPrediction
 
 # Internal libraries
 
-from pipeline.utils import library_data_path
-from pipeline.models.traj_metrics import TrajMetric
+from pipeline.utils import library_data_dir
+from pipeline.traj_models.traj_metrics import TrajMetric
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
-models_path = os.path.join(library_data_path, "models")
-"""Path to the model's storage directory."""
+models_dir = os.path.join(library_data_dir, "traj_models")
+"""Directory containing all data related to the TrajModel."""
 
-pretrained_models_path = os.path.join(models_path, "pretrained_models")
-"""Path to the pre-trained model's storage directory."""
+pre_trained_models_dir = os.path.join(models_dir, "pre_trained_models")
+"""Directory containing all data related to the TrajPreTrained models."""
 
-finetuned_models_path = os.path.join(models_path, "finetuned_models")
-"""Path to the fine-tuned model's storage directory."""
+fine_tuned_models_dir = os.path.join(models_dir, "fine_tuned_models")
+"""Directory containing all data related to the TrajFineTuned models."""
+
+hf_model_dirname = "hf_model"
+"""Name of the directory containing the Hugging Face model."""
+
+extra_info_filename = "extra_info.json"
+"""Name of the file containing extra information about the TrajModel instance."""
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 

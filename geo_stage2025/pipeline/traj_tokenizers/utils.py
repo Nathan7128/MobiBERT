@@ -7,7 +7,6 @@ This Python module contains variables, functions, and other elements that may be
 # External libraries
 
 import os
-
 import sys
 sys.path.append("geo_stage2025")
 
@@ -19,8 +18,14 @@ from pipeline.utils import library_data_dir
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
-tokenizers_dir = os.path.join(library_data_dir, "tokenizers")
+tokenizers_dir = os.path.join(library_data_dir, "traj_tokenizers")
 """Path to the TrajTokenizer's storage directory."""
+
+hf_tokenizer_dirname = "hf_tokenizer"
+"""Name of the directory containing the Hugging Face tokenizer."""
+
+extra_info_filename = "extra_info.json"
+"""Name of the file containing extra information about the TrajTokenizer instance."""
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 

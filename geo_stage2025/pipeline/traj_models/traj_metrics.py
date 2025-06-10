@@ -7,12 +7,11 @@
 # External libraries
 
 from abc import abstractmethod, ABC
+import numpy as np
 
 from transformers.trainer_utils import EvalPrediction
-
 import evaluate
 
-import numpy as np
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 

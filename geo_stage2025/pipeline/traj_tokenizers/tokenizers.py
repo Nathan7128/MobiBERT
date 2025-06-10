@@ -8,48 +8,41 @@ This Python module contains the implementation of the custom Hugging Face tokeni
 
 import sys
 sys.path.append("geo_stage2025")
-
 import os
-
 import json
-
 from abc import ABC, abstractmethod
-
 from functools import partial
 
 from tokenizers import ByteLevelBPETokenizer
 from tokenizers.processors import BertProcessing
-
 from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFast, PreTrainedTokenizerBase
-
 from datasets import Dataset
-
 
 # Internal libraries
 
 from pipeline.utils import get_module_classes
-from pipeline.traj_tokenizers.utils import batch_iterator, tokenizers_dir
-from pipeline.hf_traj_datasets.utils import datasets_dir
+from pipeline.traj_tokenizers.utils import batch_iterator, tokenizers_dir, hf_tokenizer_dirname, extra_info_filename
+from pipeline import hf_traj_datasets
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajTokenizer(ABC) :
-    
+    """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
+
+    This tokenizer is initialized and pre-trained within this class,
+    and can be used to tokenize encoded spatio-temporal sequences.  
+    Each tokenizer can have multiple versions (one per dataset).  
+
+    Args:
+        tokenizer_name (str): Name of the tokenizer used for storage.
+        dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
+        vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to None.
+        sequences_max_length (int, optional): Maximum number of tokens per sequence. Defaults to None.
+    """
+
     def __init__(self, tokenizer_name : str, dataset : HuggingFaceTrajDataset = None, vocab_size : int = None,
                  sequences_max_length : int = None):
-        """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
-
-        This tokenizer is initialized and pre-trained within this class,
-        and can be used to tokenize encoded spatio-temporal sequences.  
-        Each tokenizer can have multiple versions (one per dataset).  
-
-        Args:
-            tokenizer_name (str): Name of the tokenizer used for storage.
-            dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
-            vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to None.
-            sequences_max_length (int, optional): Maximum number of tokens per sequence. Defaults to None.
-        """
         if dataset is None:
             raise ValueError("Error: You must specify a HuggingFaceDataset to instantiate your tokenizer!")
         
@@ -61,9 +54,9 @@ class TrajTokenizer(ABC) :
         # Directory containing the TrajTokenizer data
         self._tokenizer_dir = os.path.join(tokenizers_dir, dataset.get_name(), tokenizer_name)
         # Path to the Hugging Face tokenizer
-        self._hf_tokenizer_path = os.path.join(self._tokenizer_dir, "hf_tokenizer")
+        self._hf_tokenizer_path = os.path.join(self._tokenizer_dir, hf_tokenizer_dirname)
         # Path to the JSON file containing additional information about the TrajTokenizer instance
-        self._extra_info_path = os.path.join(self._tokenizer_dir, "tokenizer_extra_info.json")
+        self._extra_info_path = os.path.join(self._tokenizer_dir, extra_info_filename)
 
         # Final Hugging Face tokenizer
         self._hf_tokenizer : PreTrainedTokenizerBase = None
@@ -80,23 +73,25 @@ class TrajTokenizer(ABC) :
     @staticmethod
     def load_from_file(tokenizer_dir : str = None):
         if not(os.path.exists(tokenizer_dir)):
-            raise FileExistsError("Error: No TrajTokenizer is stored here!")
+            raise FileNotFoundError("Error: No TrajTokenizer is stored here!")
     
-        extra_info_path = os.path.join(tokenizer_dir, "tokenizer_extra_info.json")
+        extra_info_path = os.path.join(tokenizer_dir, extra_info_filename)
         with open(extra_info_path, "r") as f:
             extra_info = json.load(f)
 
         tokenizer_classes = get_module_classes(sys.modules[__name__])
         tokenizer_class : type[TrajTokenizer] = tokenizer_classes[extra_info["class"]]
 
-        dataset_name = extra_info["dataset_name"]
-        dataset_dir = os.path.join(datasets_dir, dataset_name)
+        dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
             dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
         else :
-            dataset = HuggingFaceTrajDataset(dataset_name = dataset_name)
+            dataset_name = extra_info["dataset_name"]
+            dataset_classes = get_module_classes(hf_traj_datasets)
+            dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["dataset_class"]]
+            dataset = dataset_class(dataset_name = dataset_name)
 
-        hf_tokenizer_path = os.path.join(tokenizer_dir, "hf_tokenizer")
+        hf_tokenizer_path = os.path.join(tokenizer_dir, hf_tokenizer_dirname)
         hf_tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path = hf_tokenizer_path)
         vocab_size = hf_tokenizer.vocab_size
         sequences_max_length = hf_tokenizer.model_max_length
@@ -117,12 +112,19 @@ class TrajTokenizer(ABC) :
         if os.path.exists(self._tokenizer_dir):
             raise FileExistsError(f"""Error: this TrajTokenizer already exists: {self._tokenizer_dir}!
                                   Please delete it from your files or load it using TrajTokenizer.load_from_file method.""")
+        
+        if not(os.path.exists(self._dataset.get_dir())):
+            print("The HuggingFaceTrajDataset associated with this tokenizer is not saved yet.\nSaving the dataset...")
+            self._dataset.save()
+
         self._hf_tokenizer.save_pretrained(self._hf_tokenizer_path)
 
         extra_info = {
             "name" : self._name,
             "class" : self.__class__.__name__,
-            "dataset_name" : self._dataset.get_name()
+            "dataset_dir" : self._dataset.get_dir(),
+            "dataset_name" : self._dataset.get_name(),
+            "dataset_class" : self._dataset.__class__.__name__
         }
 
         with open(self._extra_info_path, "w") as f:
@@ -137,8 +139,9 @@ class TrajTokenizer(ABC) :
         the tokenization algorithm, special tokens, post-processing method, and other components.
         """
         if self._hf_dataset is None:
-            raise FileExistsError("Error: The HuggingFaceTrajDataset associated with this TrajTokenizer has not "
-                                  "been saved or has been deleted from your local data!")
+            print("The HuggingFaceTrajDataset associated with this TrajTokenizer has not "
+                    "been saved or has been deleted from your local data.\nThen, it will now be created...")
+            self._hf_dataset = self._dataset.get_hf_dataset()
         print("\nINITIALIZING HUGGING FACE TOKENIZER...\n")
 
 
@@ -146,6 +149,12 @@ class TrajTokenizer(ABC) :
         """Return the name of the TrajTokenizer instance.
         """
         return self._name
+    
+
+    def get_dir(self):
+        """_summary_
+        """
+        return self._tokenizer_dir
 
 
     def get_hf_tokenizer(self) :
@@ -210,13 +219,19 @@ class TrajTokenizer(ABC) :
 
 
 class RobertaTrajTokenizer(TrajTokenizer) :
+    """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Roberta model.
+
+    See the TrajTokenizer documentation for additional information.
+
+    Args:
+        tokenizer_name (str, optional): _description_. Defaults to "roberta_tokenizer".
+        dataset (_type_, optional): _description_. Defaults to None.
+        vocab_size (int, optional): _description_. Defaults to 52000.
+        sequences_max_length (int, optional): _description_. Defaults to 512.
+    """
 
     def __init__(self, tokenizer_name = "roberta_tokenizer", dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
-        """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Roberta model.
-
-        See the TrajTokenizer documentation for additional information.
-        """
         super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
 
     
@@ -260,13 +275,19 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
 
 class DebertaTrajTokenizer(TrajTokenizer) :
+    """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Deberta model.
+
+    See the TrajTokenizer documentation for additional information.
+
+    Args:
+        tokenizer_name (str, optional): _description_. Defaults to "deberta_tokenizer".
+        dataset (_type_, optional): _description_. Defaults to None.
+        vocab_size (int, optional): _description_. Defaults to 52000.
+        sequences_max_length (int, optional): _description_. Defaults to 512.
+    """
 
     def __init__(self, tokenizer_name = "deberta_tokenizer", dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
-        """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Deberta model.
-
-        See the TrajTokenizer documentation for additional information.
-        """
         super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
 
     

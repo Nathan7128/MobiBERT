@@ -9,18 +9,13 @@ This Python module contains the implementation all MLflow elements associated wi
 
 # External libraries
 
+import packaging.version
+import json
+import os, platform
+import subprocess, socket
 import mlflow
 
 import torch
-
-import packaging.version
-
-import json
-
-import os, platform
-
-import subprocess, socket
-
 from transformers.integrations.integration_utils import MLflowCallback
 from transformers.utils import logging, ENV_VARS_TRUE_VALUES
 from transformers.trainer import Trainer
@@ -99,14 +94,14 @@ def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class CustomMLflowCallbacks(MLflowCallback) :
+    """Customized version of Hugging Face MLflow Callback, allowing modification of the tracking of the training parameters and metrics.
+
+    Args:
+        params_to_log (dict[str]): Dictionnary of training parameters to track.
+        tracking_metrics (_type_, optional): List of model evaluation metrics to track. Defaults to list[str].
+    """
 
     def __init__(self, params_to_log : dict[str], tracking_metrics = list[str]):
-        """Customized version of Hugging Face MLflow Callback, allowing modification of the tracking of the training parameters and metrics.
-
-        Args:
-            params_to_log (dict[str]): Dictionnary of training parameters to track.
-            tracking_metrics (_type_, optional): List of model evaluation metrics to track. Defaults to list[str].
-        """
         super().__init__()
         self._logger = logging.get_logger(__name__)
         self._params_to_log = params_to_log
@@ -196,22 +191,22 @@ class CustomMLflowCallbacks(MLflowCallback) :
 
 
 class MLflowTracker() :
+    """Class that allows tracking of model training with the MLflow UI.
+
+    Each MLflowTracker instance is associated with a Hugging Face Trainer (for a PreTrainedModel), and must be set up
+    before starting the model training.  
+    The MLflow tracking data is stored in a local folder, which must be specified using the "setup" method.
+
+    Args:
+        trainer (Trainer): Hugging Face model Trainer.
+        params_to_log (dict[str]): Dictionnary of training parameters to log (track) in MLflow for this tracking.
+        tracking_metrics (list[str]): List of evaluation metrics used to track model training.
+        system_metrics (bool, optional): Whether to log system metrics. Defaults to True.
+        tracking_name (str, optional): Name of the run as displayed in the MLflow experiment. Defaults to None.
+    """
 
     def __init__(self, trainer : Trainer, params_to_log : dict[str], tracking_metrics : list[str],
                  system_metrics = True, tracking_name : str = None):
-        """Class that allows tracking of model training with the MLflow UI.
-
-        Each MLflowTracker instance is associated with a Hugging Face Trainer (for a PreTrainedModel), and must be set up
-        before starting the model training.  
-        The MLflow tracking data is stored in a local folder, which must be specified using the "setup" method.
-
-        Args:
-            trainer (Trainer): Hugging Face model Trainer.
-            params_to_log (dict[str]): Dictionnary of training parameters to log (track) in MLflow for this tracking.
-            tracking_metrics (list[str]): List of evaluation metrics used to track model training.
-            system_metrics (bool, optional): Whether to log system metrics. Defaults to True.
-            tracking_name (str, optional): Name of the run as displayed in the MLflow experiment. Defaults to None.
-        """
         self._trainer = trainer
         self._model_params = params_to_log
         self._tracking_metrics = tracking_metrics

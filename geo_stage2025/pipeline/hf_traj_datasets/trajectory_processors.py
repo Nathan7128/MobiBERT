@@ -10,11 +10,8 @@ This Python module contains the implementation of all functions used for process
 # External libraries
 
 import pandas as pd
-
 import geohash2
-
 import concurrent.futures
-
 from tqdm import tqdm
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------

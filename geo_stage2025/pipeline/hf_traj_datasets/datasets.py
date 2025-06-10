@@ -7,18 +7,13 @@ This Python module contains the implementation of the custom Hugging Face datase
 # External libraries
 
 import os
-
 import json
-
 import sys
 sys.path.append("geo_stage2025")
-
 from abc import ABC, abstractmethod
-
 import pandas as pd
 
 from datasets import Dataset as hugging_face_dataset
-
 
 # Internal libraries
 
@@ -26,38 +21,30 @@ from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset
 
 from pipeline.utils import get_module_classes
-from pipeline.hf_traj_datasets.utils import datasets_dir
+from pipeline.hf_traj_datasets.utils import datasets_dir, hf_dataset_dirname, extra_info_filename
 from pipeline.hf_traj_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
-
-# --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
-
-hf_dataset_dir = "hf_dataset"
-"""Name of the directory containing the Hugging Face dataset."""
-
-extra_info_filename = "extra_info.json"
-"""Name of the file containing extra information about the HuggingFaceTrajDataset instance."""
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class HuggingFaceTrajDataset(ABC):
+    """Class that implements a Hugging Face dataset associated with a trajectory dataset (Geolife, Gowalla, etc.).
+
+    Each instance of this class allows retrieving the Pandas dataframe corresponding to the initial trajectory data,
+    the dataframe of processed data (e.g., spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
+    and the Hugging Face dataset version of the processed data.  
+    This Hugging Face dataset aims to be used by a Deep Learning model (encoder).
+
+    Args:
+        dataset_name (str): Name of the Hugging Face dataset used for storage.
+    """
 
     def __init__(self, dataset_name : str):
-        """Class that implements a Hugging Face dataset associated with a trajectory dataset (Geolife, Gowalla, etc.).
-
-        Each instance of this class allows retrieving the Pandas dataframe corresponding to the initial trajectory data,
-        the dataframe of processed data (e.g., spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
-        and the Hugging Face dataset version of the processed data.  
-        This Hugging Face dataset aims to be used by a Deep Learning model (encoder).
-
-        Args:
-                dataset_name (str): Name of the Hugging Face dataset used for storage.
-        """
         # Name of the dataset
         self._name = dataset_name
         # Directory containing the data associated with the HuggingFaceTrajDataset
         self._dataset_dir = os.path.join(datasets_dir, dataset_name)
         # Path to the Hugging Face dataset
-        self._hf_dataset_path = os.path.join(self._dataset_dir, hf_dataset_dir)
+        self._hf_dataset_path = os.path.join(self._dataset_dir, hf_dataset_dirname)
         # Path to the JSON file containing additional information about the HuggingFaceTrajDataset instance
         self._extra_info_path = os.path.join(self._dataset_dir, extra_info_filename)
         
@@ -77,7 +64,7 @@ class HuggingFaceTrajDataset(ABC):
     @staticmethod
     def load_from_file(dataset_dir : str = None):
         if not(os.path.exists(dataset_dir)):
-            raise FileExistsError("Error: No HuggingFaceTrajDataset is stored here!")
+            raise FileNotFoundError("Error: No HuggingFaceTrajDataset is stored here!")
     
         extra_info_path = os.path.join(dataset_dir, extra_info_filename)
         with open(extra_info_path, "r") as f:
@@ -87,7 +74,7 @@ class HuggingFaceTrajDataset(ABC):
         dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["class"]]
         dataset = dataset_class(dataset_name = extra_info["name"])
         
-        hf_dataset_path = os.path.join(dataset_dir, hf_dataset_dir)
+        hf_dataset_path = os.path.join(dataset_dir, hf_dataset_dirname)
         dataset._hf_dataset = hugging_face_dataset.load_from_disk(dataset_path = hf_dataset_path)
 
         return dataset
@@ -116,6 +103,7 @@ class HuggingFaceTrajDataset(ABC):
             json.dump(obj = extra_info, fp = f)
     
 
+    @abstractmethod
     def _load_data(self):
         """Load a dataframe containing organized trajectory data from a trajectory dataset.
 
@@ -128,6 +116,7 @@ class HuggingFaceTrajDataset(ABC):
         print("\nINITIAL DATA LOADING...\n")
     
 
+    @abstractmethod
     def _process_data(self):
         """Process the initial trajectory data (e.g., simplifying trajectories, creating sequences (time series) usable for the model, etc.)
 
@@ -191,6 +180,10 @@ class HuggingFaceTrajDataset(ABC):
     def get_users(self) :
         """Return a list containing all unique users ids included in the created Hugging Face dataset.
         """
+        # Create the Hugging Face dataset if it doesn't exist
+        if self._hf_dataset is None :
+            self._create_hf_dataset()
+
         return list(set(self._hf_dataset["label"]))
     
 
@@ -203,6 +196,10 @@ class HuggingFaceTrajDataset(ABC):
     def get_labels_to_ids(self) :
         """Return a dictionnary that maps an id (value) (ranging from 0 to the number of unique users) to each user id (key).
         """
+        # Create the Hugging Face dataset if it doesn't exist
+        if self._hf_dataset is None :
+            self._create_hf_dataset()
+            
         if self._labels_to_ids is None :
             self._labels_to_ids = {v: i for i, v in enumerate(self.get_users())}
         
@@ -212,6 +209,10 @@ class HuggingFaceTrajDataset(ABC):
     def get_ids_to_labels(self) :
         """Return a dictionnary that maps an id (key) (ranging from 0 to the number of unique users) to each user id (value).
         """
+        # Create the Hugging Face dataset if it doesn't exist
+        if self._hf_dataset is None :
+            self._create_hf_dataset()
+            
         if self._ids_to_labels is None :
             self._ids_to_labels = {i: v for v, i in self.get_labels_to_ids().items()}
         
@@ -229,19 +230,19 @@ class HuggingFaceTrajDataset(ABC):
     
 
 class GeolifeGeoHashed(HuggingFaceTrajDataset):
+    """Class implementing a Hugging Face dataset associated with the Geolife dataset.
+
+    This dataset class inherits from "HuggingFaceTrajDataset".  
+    Its main specificity lies in the data processing: trajectories are
+    encoded using the GeoHash method.
+
+    See the HuggingFaceTrajDataset documentation for additional information.
+
+    Args:
+        dataset_name (str): Name of the Hugging Face dataset used for storage.
+    """
 
     def __init__(self, dataset_name : str = "geolife_geohashed"):
-        """Class implementing a Hugging Face dataset associated with the Geolife dataset.
-
-        This dataset class inherits from "HuggingFaceTrajDataset".
-        Its main specificity lies in the data processing: trajectories are
-        encoded using the GeoHash method.
-
-        See the HuggingFaceTrajDataset documentation for additional information.
-
-        Args:
-            dataset_name (str): Name of the Hugging Face dataset used for storage.
-        """
         super().__init__(dataset_name = dataset_name)
 
     
@@ -267,19 +268,19 @@ class GeolifeGeoHashed(HuggingFaceTrajDataset):
 
 
 class GowallaGeoHashed(HuggingFaceTrajDataset):
+    """Class implementing a Hugging Face dataset associated with the Gowalla dataset.
+
+    This dataset class inherits from "HuggingFaceTrajDataset".  
+    Its main specificity lies in the data processing: trajectories are
+    encoded using the GeoHash method.
+
+    See the HuggingFaceTrajDataset documentation for additional information.
+
+    Args:
+            dataset_name (str): Name of the Hugging Face dataset used for storage.
+    """
 
     def __init__(self, dataset_name : str = "gowalla_geohashed"):
-        """Class implementing a Hugging Face dataset associated with the Gowalla dataset.
-
-        This dataset class inherits from "HuggingFaceTrajDataset".
-        Its main specificity lies in the data processing: trajectories are
-        encoded using the GeoHash method.
-
-        See the HuggingFaceTrajDataset documentation for additional information.
-
-        Args:
-                dataset_name (str): Name of the Hugging Face dataset used for storage.
-        """
         super().__init__(dataset_name = dataset_name)
 
 

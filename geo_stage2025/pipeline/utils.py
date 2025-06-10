@@ -7,9 +7,7 @@ This Python module contains variables, functions, and other elements that may be
 # External libraries
 
 import os
-
 from types import ModuleType
-
 import inspect
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
@@ -20,7 +18,7 @@ _current_file = os.path.dirname(__file__)
 library_data_dir = os.path.join(_current_file, "data")
 """Directory containing this library's data."""
 
-mlfow_data_dir = os.path.join(library_data_dir, "mlflow_data")
+mlflow_data_dir = os.path.join(library_data_dir, "mlflow_data")
 """Directory containing the MLflow tracking data."""
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
