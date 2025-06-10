@@ -6,7 +6,21 @@ This Python module contains variables, functions, and other elements that may be
 
 # External libraries
 
+import os
+
+import sys
+sys.path.append("geo_stage2025")
+
 from datasets import Dataset
+
+# Internal libraries
+
+from pipeline.utils import library_data_dir
+
+# --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
+
+tokenizers_dir = os.path.join(library_data_dir, "tokenizers")
+"""Path to the TrajTokenizer's storage directory."""
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 

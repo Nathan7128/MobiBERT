@@ -25,7 +25,7 @@ import torch
 # Internal libraries
 
 from pipeline.utils import get_module_classes
-from pipeline.hf_datasets.datasets import HuggingFaceTrajDataset
+from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.models.traj_mlflow import MLflowTracker
 

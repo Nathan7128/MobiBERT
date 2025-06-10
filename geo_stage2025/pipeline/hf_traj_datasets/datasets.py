@@ -25,15 +25,16 @@ from datasets import Dataset as hugging_face_dataset
 from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset
 
-from pipeline.utils import library_datasets_dir, get_module_classes
-from pipeline.hf_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
+from pipeline.utils import get_module_classes
+from pipeline.hf_traj_datasets.utils import datasets_dir
+from pipeline.hf_traj_datasets.trajectory_processors import round_timestamp, geohash_encode, create_sequences
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
 hf_dataset_dir = "hf_dataset"
 """Name of the directory containing the Hugging Face dataset."""
 
-extra_info_filename = "dataset_extra_info.json"
+extra_info_filename = "extra_info.json"
 """Name of the file containing extra information about the HuggingFaceTrajDataset instance."""
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
@@ -54,7 +55,7 @@ class HuggingFaceTrajDataset(ABC):
         # Name of the dataset
         self._name = dataset_name
         # Directory containing the data associated with the HuggingFaceTrajDataset
-        self._dataset_dir = os.path.join(library_datasets_dir, dataset_name)
+        self._dataset_dir = os.path.join(datasets_dir, dataset_name)
         # Path to the Hugging Face dataset
         self._hf_dataset_path = os.path.join(self._dataset_dir, hf_dataset_dir)
         # Path to the JSON file containing additional information about the HuggingFaceTrajDataset instance
@@ -85,6 +86,7 @@ class HuggingFaceTrajDataset(ABC):
         dataset_classes = get_module_classes(sys.modules[__name__])
         dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["class"]]
         dataset = dataset_class(dataset_name = extra_info["name"])
+        
         hf_dataset_path = os.path.join(dataset_dir, hf_dataset_dir)
         dataset._hf_dataset = hugging_face_dataset.load_from_disk(dataset_path = hf_dataset_path)
 
@@ -114,7 +116,6 @@ class HuggingFaceTrajDataset(ABC):
             json.dump(obj = extra_info, fp = f)
     
 
-    @abstractmethod
     def _load_data(self):
         """Load a dataframe containing organized trajectory data from a trajectory dataset.
 
@@ -127,7 +128,6 @@ class HuggingFaceTrajDataset(ABC):
         print("\nINITIAL DATA LOADING...\n")
     
 
-    @abstractmethod
     def _process_data(self):
         """Process the initial trajectory data (e.g., simplifying trajectories, creating sequences (time series) usable for the model, etc.)
 

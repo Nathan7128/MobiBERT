@@ -28,8 +28,9 @@ from datasets import Dataset
 # Internal libraries
 
 from pipeline.utils import get_module_classes
-from pipeline.traj_tokenizers.utils import batch_iterator
-from pipeline.hf_datasets.datasets import HuggingFaceTrajDataset
+from pipeline.traj_tokenizers.utils import batch_iterator, tokenizers_dir
+from pipeline.hf_traj_datasets.utils import datasets_dir
+from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
@@ -58,7 +59,7 @@ class TrajTokenizer(ABC) :
         # Name of the tokenizer
         self._name = tokenizer_name
         # Directory containing the TrajTokenizer data
-        self._tokenizer_dir = os.path.join(dataset.get_path(), tokenizer_name)
+        self._tokenizer_dir = os.path.join(tokenizers_dir, dataset.get_name(), tokenizer_name)
         # Path to the Hugging Face tokenizer
         self._hf_tokenizer_path = os.path.join(self._tokenizer_dir, "hf_tokenizer")
         # Path to the JSON file containing additional information about the TrajTokenizer instance
@@ -73,7 +74,7 @@ class TrajTokenizer(ABC) :
         # HuggingFaceTrajDataset instance
         self._dataset = dataset
         # Hugging Face dataset instance
-        self._hf_dataset = dataset.get_hf_dataset()
+        self._hf_dataset = dataset.get_hf_dataset() if os.path.exists(dataset.get_dir()) else None
 
 
     @staticmethod
@@ -88,7 +89,12 @@ class TrajTokenizer(ABC) :
         tokenizer_classes = get_module_classes(sys.modules[__name__])
         tokenizer_class : type[TrajTokenizer] = tokenizer_classes[extra_info["class"]]
 
-        dataset = HuggingFaceTrajDataset.load_from_file(dataset_path = extra_info["dataset_dir"])
+        dataset_name = extra_info["dataset_name"]
+        dataset_dir = os.path.join(datasets_dir, dataset_name)
+        if os.path.exists(dataset_dir):
+            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
+        else :
+            dataset = HuggingFaceTrajDataset(dataset_name = dataset_name)
 
         hf_tokenizer_path = os.path.join(tokenizer_dir, "hf_tokenizer")
         hf_tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path = hf_tokenizer_path)
@@ -108,9 +114,6 @@ class TrajTokenizer(ABC) :
         if self._hf_tokenizer is None :
             self._initialize()
 
-        # Save the HuggingFaceTrajDataset if it is not yet saved in the local data
-        if not(os.path.exists(self._dataset.get_dir()))
-
         if os.path.exists(self._tokenizer_dir):
             raise FileExistsError(f"""Error: this TrajTokenizer already exists: {self._tokenizer_dir}!
                                   Please delete it from your files or load it using TrajTokenizer.load_from_file method.""")
@@ -119,7 +122,7 @@ class TrajTokenizer(ABC) :
         extra_info = {
             "name" : self._name,
             "class" : self.__class__.__name__,
-            "dataset_dir" : self._dataset.get_dir()
+            "dataset_name" : self._dataset.get_name()
         }
 
         with open(self._extra_info_path, "w") as f:
@@ -133,6 +136,9 @@ class TrajTokenizer(ABC) :
         This method must be implemented in subclasses of TrajTokenizer, as the tokenizer architecture depends on
         the tokenization algorithm, special tokens, post-processing method, and other components.
         """
+        if self._hf_dataset is None:
+            raise FileExistsError("Error: The HuggingFaceTrajDataset associated with this TrajTokenizer has not "
+                                  "been saved or has been deleted from your local data!")
         print("\nINITIALIZING HUGGING FACE TOKENIZER...\n")
 
 

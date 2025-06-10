@@ -25,7 +25,7 @@ from datasets import Dataset
 # Internal libraries
 
 from pipeline.models.traj_model import TrajModel
-from pipeline.hf_datasets.datasets import HuggingFaceDataset
+from pipeline.hf_traj_datasets.datasets import HuggingFaceDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.models.utils import pretrained_models_path, finetuned_models_path
 from pipeline.utils import mlfow_data_path

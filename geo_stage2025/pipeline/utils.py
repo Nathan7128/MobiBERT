@@ -20,9 +20,6 @@ _current_file = os.path.dirname(__file__)
 library_data_dir = os.path.join(_current_file, "data")
 """Directory containing this library's data."""
 
-library_datasets_dir = os.path.join(library_data_dir, "datasets")
-"""Directory containing the datasets."""
-
 mlfow_data_dir = os.path.join(library_data_dir, "mlflow_data")
 """Directory containing the MLflow tracking data."""
 
