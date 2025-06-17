@@ -43,16 +43,13 @@ class TrajTokenizer(ABC) :
 
     def __init__(self, tokenizer_name : str, dataset : HuggingFaceTrajDataset = None, vocab_size : int = None,
                  sequences_max_length : int = None):
-        if dataset is None:
-            raise ValueError("Error: You must specify a HuggingFaceDataset to instantiate your tokenizer!")
-        
         if vocab_size is None or sequences_max_length is None:
             raise ValueError("Error: You must specify the size of the token vocabulary and the maximum length of the sequences!")
 
         # Name of the tokenizer
         self._name = tokenizer_name
         # Directory containing the TrajTokenizer data
-        self._tokenizer_dir = os.path.join(tokenizers_dir, dataset.get_name(), tokenizer_name)
+        self._tokenizer_dir = os.path.join(tokenizers_dir, tokenizer_name)
         # Path to the Hugging Face tokenizer
         self._hf_tokenizer_path = os.path.join(self._tokenizer_dir, hf_tokenizer_dirname)
         # Path to the JSON file containing additional information about the TrajTokenizer instance
@@ -60,6 +57,8 @@ class TrajTokenizer(ABC) :
 
         # Final Hugging Face tokenizer
         self._hf_tokenizer : PreTrainedTokenizerBase = None
+        # Boolean indicating whether the TrajTokenizer has been trained or not
+        self._is_trained = False
 
         self._vocab_size = vocab_size
         self._sequences_max_length = sequences_max_length
@@ -67,7 +66,7 @@ class TrajTokenizer(ABC) :
         # HuggingFaceTrajDataset instance
         self._dataset = dataset
         # Hugging Face dataset instance
-        self._hf_dataset = dataset.get_hf_dataset() if os.path.exists(dataset.get_dir()) else None
+        self._hf_dataset = None if dataset is None else dataset.get_hf_dataset()
 
 
     @staticmethod
@@ -79,17 +78,14 @@ class TrajTokenizer(ABC) :
         with open(extra_info_path, "r") as f:
             extra_info = json.load(f)
 
-        tokenizer_classes = get_module_classes(sys.modules[__name__])
-        tokenizer_class : type[TrajTokenizer] = tokenizer_classes[extra_info["class"]]
-
         dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
             dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
-        else :
-            dataset_name = extra_info["dataset_name"]
-            dataset_classes = get_module_classes(hf_traj_datasets)
-            dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["dataset_class"]]
-            dataset = dataset_class(dataset_name = dataset_name)
+        else:
+            dataset = None
+
+        tokenizer_classes = get_module_classes(sys.modules[__name__])
+        tokenizer_class : type[TrajTokenizer] = tokenizer_classes[extra_info["class"]]
 
         hf_tokenizer_path = os.path.join(tokenizer_dir, hf_tokenizer_dirname)
         hf_tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path = hf_tokenizer_path)
@@ -99,6 +95,7 @@ class TrajTokenizer(ABC) :
         tokenizer = tokenizer_class(tokenizer_name = extra_info["name"], dataset = dataset, vocab_size = vocab_size,
                                     sequences_max_length = sequences_max_length)
         tokenizer._hf_tokenizer = hf_tokenizer
+        tokenizer._is_trained = True
         
         return tokenizer
 
@@ -106,25 +103,19 @@ class TrajTokenizer(ABC) :
     def save(self) :
         """Save the Hugging Face pre-trained tokenizer to a directory that contains all the data related to the used dataset.
         """
-        if self._hf_tokenizer is None :
+        if not(self._is_trained) :
             self._initialize()
 
         if os.path.exists(self._tokenizer_dir):
             raise FileExistsError(f"""Error: this TrajTokenizer already exists: {self._tokenizer_dir}!
                                   Please delete it from your files or load it using TrajTokenizer.load_from_file method.""")
         
-        if not(os.path.exists(self._dataset.get_dir())):
-            print("The HuggingFaceTrajDataset associated with this tokenizer is not saved yet.\nSaving the dataset...")
-            self._dataset.save()
-
         self._hf_tokenizer.save_pretrained(self._hf_tokenizer_path)
 
         extra_info = {
             "name" : self._name,
             "class" : self.__class__.__name__,
             "dataset_dir" : self._dataset.get_dir(),
-            "dataset_name" : self._dataset.get_name(),
-            "dataset_class" : self._dataset.__class__.__name__
         }
 
         with open(self._extra_info_path, "w") as f:
@@ -138,10 +129,11 @@ class TrajTokenizer(ABC) :
         This method must be implemented in subclasses of TrajTokenizer, as the tokenizer architecture depends on
         the tokenization algorithm, special tokens, post-processing method, and other components.
         """
-        if self._hf_dataset is None:
-            print("The HuggingFaceTrajDataset associated with this TrajTokenizer has not "
-                    "been saved or has been deleted from your local data.\nThen, it will now be created...")
-            self._hf_dataset = self._dataset.get_hf_dataset()
+        if self._is_trained:
+            raise ValueError("Error: The Hugging Face tokenizer associated with this TrajTokenizer has already been trained!")
+        if self._dataset is None:
+            raise ValueError("Error: You must associate a HuggingFaceTrajDataset with this TrajTokenizer before training it!\n"
+                             "Please use the set_dataset method.")
         print("\nINITIALIZING HUGGING FACE TOKENIZER...\n")
 
 
@@ -176,6 +168,10 @@ class TrajTokenizer(ABC) :
         """Return the size of the token vocabulary (the number of possible tokens).
         """
         return self._vocab_size
+    
+
+    def set_dataset(self, dataset : HuggingFaceTrajDataset):
+        self._dataset = dataset
 
 
     def tokenize_sequence(self, sequence, truncation = True, padding_method = "max_length"):
@@ -271,6 +267,7 @@ class RobertaTrajTokenizer(TrajTokenizer) :
         )
 
         self._hf_tokenizer = tokenizer
+        self._is_trained = True
 
 
 
@@ -329,3 +326,4 @@ class DebertaTrajTokenizer(TrajTokenizer) :
         )
 
         self._hf_tokenizer = tokenizer
+        self._is_trained = True

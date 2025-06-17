@@ -20,7 +20,6 @@ from transformers.trainer import Trainer
 
 # Internal libraries
 
-from pipeline import hf_traj_datasets, traj_tokenizers
 from pipeline.utils import mlflow_data_dir, get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
@@ -41,13 +40,13 @@ class TrajPreTrainedModel(TrajModel):
     The pre-training technique used is the Masked Language Modeling, derived from self-supervised learning.  
     See the TrajModel documentation for additional information.  
     If a pre-trained model with the same name as "model_name" already exists in your local data, then
-    the model will be automatically loaded, along with the tokenizer used to process data and the previous specified dataset.
+    the model will be automatically loaded, along with the tokenizer used to preprocess data and the previous specified dataset.
 
     Args:
         model_name (str): Name used to store the model in the local library data storage
         dataset (HuggingFaceTrajDataset, optional): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
             In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model. Defaults to None.
-        tokenizer (TrajTokenizer, optional): Tokenizer used to process the data before it is used for model training. Defaults to None.
+        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model training. Defaults to None.
     """
 
     def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset = None, tokenizer : TrajTokenizer = None):
@@ -76,32 +75,28 @@ class TrajPreTrainedModel(TrajModel):
         with open(extra_info_path, "r") as f:
             extra_info = json.load(f)
 
-        model_classes = get_module_classes(sys.modules[__name__])
-        model_class : type[TrajPreTrainedModel] = model_classes[extra_info["class"]]
-
         dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
             dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
         else :
-            dataset_name = extra_info["dataset_name"]
-            dataset_classes = get_module_classes(hf_traj_datasets)
-            dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["dataset_class"]]
-            dataset = dataset_class(dataset_name = dataset_name)
+            dataset = None
 
         tokenizer_dir = extra_info["tokenizer_dir"]
-        if os.path.exists(tokenizer_dir):
-            tokenizer = TrajTokenizer.load_from_file(tokenizer_dir = tokenizer_dir)
-        else :
-            tokenizer_name = extra_info["tokenizer_name"]
-            tokenizer_classes = get_module_classes(traj_tokenizers)
-            tokenizer_class : type[TrajTokenizer] = tokenizer_classes[extra_info["tokenizer_class"]]
-            tokenizer = tokenizer_class(tokenizer_name = tokenizer_name)
+        if not(os.path.exists(tokenizer_dir)):
+            raise FileNotFoundError("Error: The TrajTokenizer associated with this TrajModel has been deleted "
+                                  f"or moved from your local data!\nExpected path: {tokenizer_dir}")
+        tokenizer = TrajTokenizer.load_from_file(tokenizer_dir = tokenizer_dir)
+
+        model_classes = get_module_classes(sys.modules[__name__])
+        model_class : type[TrajPreTrainedModel] = model_classes[extra_info["class"]]
 
         traj_model = model_class(model_name = extra_info["name"], dataset = dataset, tokenizer = tokenizer)
         hf_model_path = os.path.join(model_dir, hf_model_dirname)
         traj_model._model = AutoModelForPreTraining.from_pretrained(pretrained_model_name_or_path = hf_model_path)
         traj_model._model_params = extra_info["model_params"]
-        
+
+        return traj_model
+
 
     def save(self):
         super().save()
@@ -110,23 +105,11 @@ class TrajPreTrainedModel(TrajModel):
             "name" : self._name,
             "model_params" : self._model_params,
             "dataset_dir" : self._dataset.get_dir(),
-            "dataset_name" : self._dataset.get_name(),
-            "dataset_class" : self._dataset.__class__.__name__,
             "tokenizer_dir" : self._tokenizer.get_dir(),
-            "tokenizer_name" : self._tokenizer.get_name(),
-            "tokenizer_class" : self._tokenizer.__class__.__name__,
         }
 
         with open(self._extra_info_path, "w") as file:
             json.dump(obj = model_info, fp = self._extra_info_path)
-
-
-    @abstractmethod
-    def config_model(self):
-        """Configure model parameters (and hyperparameters) and create its architecture.
-        """
-        if self._model is not None:
-            raise ValueError("Error: The Hugging Face model associated with this TrajModel is already configured!")
 
 
     def config_mlflow(self, params_to_log : dict[str] = {}, track_loss = True, system_metrics = True):
@@ -167,10 +150,10 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         super().__init__(model_name, dataset, tokenizer)
 
     
-    def _process_data(self):
-        super()._process_data()
+    def preprocess_data(self):
+        super().preprocess_data()
 
-        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
 
 
     def config_model(self, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
@@ -182,8 +165,8 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         self._model_params = model_params
 
         # Get the attributes of the tokenizer
-        tokenizer_vocab = self._tokenizer.get_tokenizer().get_vocab()
-        special_tokens_map = self._tokenizer.get_tokenizer().special_tokens_map
+        tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
+        special_tokens_map = self._tokenizer.get_hf_tokenizer().special_tokens_map
 
         # Create a Hugging Face model configuration instance
         config = DebertaConfig(
@@ -205,7 +188,7 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         super().config_training()
 
         # Data Collator instance for Masked Language Modeling
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_tokenizer(), mlm = True,
+        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_hf_tokenizer(), mlm = True,
                                                         mlm_probability = mlm_probability)
         
         # Configure the traning arguments used to create the Trainer instance
@@ -261,8 +244,8 @@ class RobertaTrajPreTrained(TrajPreTrainedModel) :
         self._model_params = model_params
 
         # Get the attributes of the tokenizer
-        tokenizer_vocab = self._tokenizer.get_tokenizer().get_vocab()
-        special_tokens_map = self._tokenizer.get_tokenizer().special_tokens_map
+        tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
+        special_tokens_map = self._tokenizer.get_hf_tokenizer().special_tokens_map
 
         # Create a Hugging Face model configuration instance
         config = RobertaConfig(
@@ -286,7 +269,7 @@ class RobertaTrajPreTrained(TrajPreTrainedModel) :
         super().config_training()
 
         # Data Collator instance for Masked Language Modeling
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_tokenizer(), mlm = True,
+        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_hf_tokenizer(), mlm = True,
                                                         mlm_probability = mlm_probability)
         
         # Configure the traning arguments used to create the Trainer instance
@@ -299,11 +282,8 @@ class RobertaTrajPreTrained(TrajPreTrainedModel) :
             save_total_limit = 20,
             prediction_loss_only = True,
             fp16 = True,
-            report_to = "mlflow" if use_mlflow else None,
+            report_to = self._list_trackers,
         )
-
-        # Preprocess the dataset before passing it to the model Trainer
-        self._process_data()
 
         # Create the model Trainer instance
         self._trainer = Trainer(model = self._model,
@@ -313,7 +293,7 @@ class RobertaTrajPreTrained(TrajPreTrainedModel) :
         
 
 
-class ModernBertTrajPreTrainer(TrajPreTrainedModel) :
+class ModernBertTrajPreTrained(TrajPreTrainedModel) :
 
     def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
         """Class that inherits from TrajPreTrainedModel and represents a Hugging Face pre-trainer for ModernBert model.
@@ -323,10 +303,10 @@ class ModernBertTrajPreTrainer(TrajPreTrainedModel) :
         super().__init__(model_name, dataset, tokenizer)
     
 
-    def _process_data(self):
-        super()._process_data()
+    def preprocess_data(self):
+        super().preprocess_data()
 
-        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
 
     
     def config_model(self, num_attention_heads = 12, num_hidden_layers = 22, hidden_size = 768, intermediate_size = 1152):
@@ -338,8 +318,8 @@ class ModernBertTrajPreTrainer(TrajPreTrainedModel) :
         self._model_params = model_params
 
         # Get the attributes of the tokenizer
-        tokenizer_vocab = self._tokenizer.get_tokenizer().get_vocab()
-        special_tokens_map = self._tokenizer.get_tokenizer().special_tokens_map
+        tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
+        special_tokens_map = self._tokenizer.get_hf_tokenizer().special_tokens_map
 
         # Create a Hugging Face model configuration instance
         config = ModernBertConfig(
@@ -365,7 +345,7 @@ class ModernBertTrajPreTrainer(TrajPreTrainedModel) :
         super().config_training()
 
         # Data Collator instance for Masked Language Modeling
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_tokenizer(), mlm = True,
+        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_hf_tokenizer(), mlm = True,
                                                         mlm_probability = mlm_probability)
         
         # Configure the traning arguments used to create the Trainer instance
@@ -380,11 +360,8 @@ class ModernBertTrajPreTrainer(TrajPreTrainedModel) :
             report_to = "mlflow" if use_mlflow else None,
         )
 
-        # Preprocess the dataset before passing it to the model Trainer
-        self._process_data()
-
         # Create the model Trainer instance
         self._trainer = Trainer(model = self._model,
                                 args = training_args,
                                 data_collator = data_collator,
-                                train_dataset = self._processed_dataset)
+                                train_dataset = self._preprocessed_dataset)

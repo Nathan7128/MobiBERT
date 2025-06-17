@@ -12,6 +12,7 @@ os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 import sys
 sys.path.append("geo_stage2025")
 import json
+from abc import abstractmethod
 
 from transformers import (PreTrainedModel, AutoModelForSequenceClassification, TrainingArguments)
 from transformers.trainer import Trainer
@@ -20,14 +21,12 @@ from datasets import Dataset
 
 # Internal libraries
 
-from pipeline import hf_traj_datasets
-from pipeline.traj_models import pre_trained_models
 from pipeline.utils import mlflow_data_dir, get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.traj_models.traj_model import TrajModel
 from pipeline.traj_models.pre_trained_models import TrajPreTrainedModel
-from pipeline.traj_models.utils import pre_trained_models_dir, fine_tuned_models_dir, hf_model_dirname, extra_info_filename
+from pipeline.traj_models.utils import fine_tuned_models_dir, hf_model_dirname, extra_info_filename
 from pipeline.traj_models.traj_mlflow import MLflowTracker
 from pipeline.traj_models.traj_metrics import TrajMetric
 
@@ -39,9 +38,7 @@ _model_checkpoints_path = os.path.join(fine_tuned_models_dir, "checkpoints")
 
 class TrajFineTunedModel(TrajModel):
 
-    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset = None, pre_trained_model : TrajPreTrainedModel = None):
-        if pre_trained_model is None:
-            raise ValueError("Error: You must specify a TrajPreTrainedModel to be fine-tuned!")
+    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset = None):
         super().__init__(model_name = model_name, dataset = dataset)
 
         # Directory containing the data related to this TrajFineTunedModel
@@ -52,12 +49,7 @@ class TrajFineTunedModel(TrajModel):
         self._extra_info_path = os.path.join(self._model_dir, extra_info_filename)
 
         # TrajPreTrainedModel (instance) to be fine-tuned
-        self._pre_trained_model = pre_trained_model
-
-        # Load the pre-trained model to be fine-tuned
-        self._model = self._load_pre_trained_model()
-        # Key model parameters specified during pre-trained model configuration
-        self._model_params = pre_trained_model.get_model_params(choice = "Configured")
+        self._pre_trained_model : TrajPreTrainedModel = None
 
         # HuggingFaceTrajDataset use to fine-tune the pre-trained model
         self._dataset = dataset
@@ -67,9 +59,6 @@ class TrajFineTunedModel(TrajModel):
         self._eval_dataset : Dataset = None
         # Dataset used to test the model
         self._test_dataset : Dataset = None
-        
-        # Tokenizer used to preprocess the dataset
-        self._tokenizer = pre_trained_model.get_traj_tokenizer()
 
         # List of metrics (TrajMetric instances) used for model evaluation during training
         self._eval_metrics : list[TrajMetric] = None
@@ -84,31 +73,34 @@ class TrajFineTunedModel(TrajModel):
         with open(extra_info_path, "r") as f:
             extra_info = json.load(f)
 
-        model_classes = get_module_classes(sys.modules[__name__])
-        model_class : type[TrajFineTunedModel] = model_classes[extra_info["class"]]
-
         dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
             dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
         else :
-            dataset_name = extra_info["dataset_name"]
-            dataset_classes = get_module_classes(hf_traj_datasets)
-            dataset_class : type[HuggingFaceTrajDataset] = dataset_classes[extra_info["dataset_class"]]
-            dataset = dataset_class(dataset_name = dataset_name)
+            dataset = None
+
+        model_classes = get_module_classes(sys.modules[__name__])
+        model_class : type[TrajFineTunedModel] = model_classes[extra_info["class"]]
+        traj_model = model_class(model_name = extra_info["name"], dataset = dataset, pre_trained_model = pre_trained_model)
+        hf_model_path = os.path.join(model_dir, hf_model_dirname)
+        traj_model._model = AutoModelForSequenceClassification.from_pretrained(pre_trained_model_name_or_path = hf_model_path)
+        traj_model._model_params = extra_info["model_params"]
+
+        tokenizer_dir = extra_info["tokenizer_dir"]
+        if not(os.path.exists(tokenizer_dir)):
+            raise FileNotFoundError("Error: The TrajTokenizer associated with this TrajModel has been deleted "
+                                  f"or moved from your local data!\nExpected path: {tokenizer_dir}")
+        tokenizer = TrajTokenizer.load_from_file(tokenizer_dir = tokenizer_dir)
+        traj_model._tokenizer = tokenizer
 
         pre_trained_model_dir = extra_info["pre_trained_model_dir"]
         if os.path.exists(pre_trained_model_dir):
             pre_trained_model = TrajPreTrainedModel.load_from_file(model_dir = pre_trained_model_dir)
         else :
-            pre_trained_model_name = extra_info["pre_trained_model_name"]
-            pre_trained_model_classes = get_module_classes(pre_trained_models)
-            pre_trained_model_class : type[TrajPreTrainedModel] = pre_trained_model_classes[extra_info["pre_trained_model_class"]]
-            pre_trained_model = pre_trained_model_class(model_name = pre_trained_model_name, d)
+            pre_trained_model = None
+        traj_model._pre_trained_model = pre_trained_model
 
-        traj_model = model_class(model_name = extra_info["name"], dataset = dataset, tokenizer = tokenizer)
-        hf_model_path = os.path.join(model_dir, hf_model_dirname)
-        traj_model._model = AutoModelForPreTraining.from_pretrained(pretrained_model_name_or_path = hf_model_path)
-        traj_model._model_params = extra_info["model_params"]
+        return traj_model
         
 
     def save(self):
@@ -118,28 +110,61 @@ class TrajFineTunedModel(TrajModel):
             "name" : self._name,
             "model_params" : self._model_params,
             "dataset_dir" : self._dataset.get_dir(),
-            "dataset_name" : self._dataset.get_name(),
-            "dataset_class" : self._dataset.__class__.__name__,
-            "pre_trained_model_dir" : self._pre_trained_model.get_dir(),
-            "pre_trained_model_name" : self._pre_trained_model.get_name(),
-            "pre_trained_model_class" : self._pre_trained_model.__class__.__name__,
+            "tokenizer_dir" : self._tokenizer.get_dir(),
+            "pre_trained_model_dir" : self._pre_trained_model.get_dir()
         }
 
         with open(self._extra_info_path, "w") as file:
             json.dump(obj = model_info, fp = self._extra_info_path)
 
 
-    def _load_pre_trained_model(self) :
-        hf_pre_trained_model_path = os.path.join(self._pre_trained_model.get_dir(), hf_model_dirname)
-        hf_model : PreTrainedModel = AutoModelForSequenceClassification.from_pre_trained(
-            pre_trained_model_name_or_path = hf_pre_trained_model_path,
+    def config_model(self, pre_trained_model : TrajPreTrainedModel) :
+        super().config_model()
+
+        self._pre_trained_model = pre_trained_model
+        self._model_params = pre_trained_model.get_model_params(choice = "Configured")
+        self._tokenizer = pre_trained_model.get_traj_tokenizer()
+
+        self._model = AutoModelForSequenceClassification.from_pre_trained(
+            pre_trained_model_name_or_path = pre_trained_model.get_dir(),
             num_labels = self._dataset.get_nb_users(),
             id2label = self._dataset.get_ids_to_labels(),
             label2id = self._dataset.get_labels_to_ids(),
             output_attentions = False
         )
 
-        return hf_model
+    
+    @abstractmethod
+    def config_training(self):
+        super().config_training()
+    
+        if self._train_dataset is None or self._eval_dataset is None or self._test_dataset is None:
+            raise ValueError("Error: You must split your dataset into training, evaluation and test datasets"
+                             "before configuring the training of your TrajFineTunedModel!\n"
+                             "Please use the split_dataset method.")
+
+
+    def split_dataset(self, train_size = 0.6, eval_size = 0.2, test_size = 0.2):
+        """_summary_
+
+        Args:
+            train_size (float, optional): _description_. Defaults to 0.6.
+            eval_size (float, optional): _description_. Defaults to 0.2.
+            test_size (float, optional): _description_. Defaults to 0.2.
+        """
+        if train_size + eval_size + test_size != 1:
+            raise ValueError("Error: the sum of the train, eval, and test sizes must be equal to 1!")
+        
+        if self._preprocessed_dataset is None :
+            self.preprocess_data()
+        
+        splitted_dataset = self._preprocessed_dataset.train_test_split(train_size = train_size)
+        self._train_dataset = splitted_dataset["train"]
+
+        new_eval_size = eval_size/(eval_size + test_size)
+        splitted_test_dataset = splitted_dataset["test"].train_test_split(train_size = new_eval_size)
+        self._eval_dataset = splitted_test_dataset["train"]
+        self._train_dataset = splitted_test_dataset["test"]
     
 
     def set_eval_metrics(self, list_metrics: list[TrajMetric] = None):
@@ -159,8 +184,7 @@ class TrajFineTunedModel(TrajModel):
 
 
     def config_mlflow(self, params_to_log : dict[str] = {}, track_loss = True, system_metrics = True):
-        if self._trainer is None :
-            raise ValueError('Error: you must configure the training of your model ("config_training" method) before configuring MLflow.')
+        super().config_mlflow()
 
         loss = "eval_loss" if track_loss else None
 
@@ -182,38 +206,17 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
         super().__init__(model_name, dataset, tokenizer)
 
 
-    def _process_data(self):
+    def preprocess_data(self):
+        super().preprocess_data()
+
         self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
 
         labels_to_ids = self._dataset._labels_to_ids
-        self._processed_dataset = self._processed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
-
-    
-    def _split_dataset(self, train_size = 0.6, eval_size = 0.2, test_size = 0.2):
-        """_summary_
-
-        Args:
-            train_size (float, optional): _description_. Defaults to 0.6.
-            eval_size (float, optional): _description_. Defaults to 0.2.
-            test_size (float, optional): _description_. Defaults to 0.2.
-        """
-        if self._processed_dataset is None :
-            raise ValueError("Error: you must process your dataset before splitting it!")
-        
-        if train_size + eval_size + test_size != 1:
-            raise ValueError("Error: the sum of the train, eval, and test sizes must be equal to 1!")
-        
-        splitted_dataset = self._processed_dataset.train_test_split(train_size = train_size)
-        self._train_dataset = splitted_dataset["train"]
-
-        new_eval_size = eval_size/(eval_size + test_size)
-        splitted_test_dataset = splitted_dataset["test"].train_test_split(train_size = new_eval_size)
-        self._eval_dataset = splitted_test_dataset["train"]
-        self._train_dataset = splitted_test_dataset["test"]
+        self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate = 2e-5, nb_epochs = 8, weight_decay = 0.01, train_size = 0.6,
-                        eval_size = 0.2, test_size = 0.2, train_batch_size = 64, eval_batch_size = 16):
+    def config_training(self, learning_rate = 2e-5, nb_epochs = 8, weight_decay = 0.01, train_batch_size = 64, eval_batch_size = 16):
+        super().preprocess_data()
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
@@ -230,15 +233,9 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
             report_to = self._list_trackers,
         )
 
-        # Preprocess the dataset before passing it to the model Trainer
-        self._process_data()
-
-        # Split the dataset into train, evaluation and test datasets
-        self._split_dataset(train_size = train_size, eval_size = eval_size, test_size = test_size)
-
         # Create the model Trainer instance
         self._trainer = Trainer(
-            model = self._model,
+            model = self._get_model_to_fine_tune(),
             args = training_args,
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,

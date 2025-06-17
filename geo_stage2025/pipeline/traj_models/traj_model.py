@@ -61,15 +61,15 @@ class TrajModel(ABC):
 
         # "Raw" HuggingFaceTrajDataset used to train the model
         self._dataset = dataset
-        # Processed Hugging Face dataset, ready to be used by the model
-        self._processed_dataset : Dataset = None
+        # Preprocessed Hugging Face dataset, ready to be used by the model
+        self._preprocessed_dataset : Dataset = None
         
         # Tokenizer used to preprocess the dataset
         self._tokenizer : TrajTokenizer = None
 
         # MLflowTracker instance, used to track model training
         self._mlflow_tracker : MLflowTracker = None
-        # List of trackers to use during model training (MLflow, TensorBoard, etc.)
+        # List containing all the model training Tracker configured
         self._list_trackers : list[str] = []
 
 
@@ -85,21 +85,27 @@ class TrajModel(ABC):
 
         The model is saved with the Hugging Face "save_model" function and can
         be retrieved using the specified "model_name" from the local data storage.
-        This method can be overridden to save additional model information (e.g., the TrajTokenizer instance used to process data).
+        This method can be overridden to save additional model information (e.g., the TrajTokenizer instance used to preprocess data).
         """
         if not(self._is_trained):
             raise ValueError("Error: You must train your model (using the train method) before saving it!")
         if os.path.exists(self._model_dir):
             raise FileExistsError(f"""Error: this TrajModel already exists: {self._model_dir}!
                                   Please delete it from your files or load it using TrajModel.load_from_file method.""")
+        if not(os.path.exists(self._tokenizer.get_dir())):
+            print("Caution: The TrajTokenizer associated with this TrajModel is not saved in your local data.\n"
+                  "Saving it now...")
+            self._tokenizer.save()
         
         self._model.save_pretrained(save_directory = self._hf_model_path)
 
 
     @abstractmethod
-    def _process_data(self):
-        """Pre-process the Hugging Face dataset (e.g., truncation, padding, etc.) before model training.
+    def preprocess_data(self):
+        """Preprocess the Hugging Face dataset (e.g., truncation, padding, etc.) before model training.
         """
+        if self._preprocessed_dataset is not None:
+            raise ValueError("Error: The dataset is already preprocessed!")
         if self._tokenizer is None:
             raise ValueError("Error: There is no TrajTokenizer associated with this TrajModel!\n"
                              "Please use the set_tokenizer method.")
@@ -109,13 +115,25 @@ class TrajModel(ABC):
 
     
     @abstractmethod
+    def config_model(self):
+        if self._model is not None:
+            raise ValueError("Error: The Hugging Face model associated with this TrajModel is already configured!")
+
+
+    @abstractmethod
     def config_training(self):
-        """Configure the training parameters, call the "_process_data" method and create the Hugging Face Trainer instance for model training.
+        """Configure the training parameters, automatically preprocess the dataset (preprocess_data method)
+        and create the Hugging Face Trainer instance for model training.
         """
         if self._trainer is not None:
             raise ValueError("Error: The training of the Hugging Face model associated with this TrajModel is already configured!")
         if self._model is None :
-            raise ValueError("Error: The Model must be instantied before configuring your training!")
+            raise ValueError("Error: The Model must be instantied before configuring your training!\n"
+                             "Please use the config_model method.")
+        
+        # Preprocess the dataset before passing it to the model Trainer
+        if self._preprocessed_dataset is None:
+            self.preprocess_data()
         
     
     @abstractmethod
@@ -123,7 +141,8 @@ class TrajModel(ABC):
         if self._mlflow_tracker is not None:
             raise ValueError("Error: The MLflow Tracker associated with this TrajModel is already configured!")
         if self._trainer is None :
-            raise ValueError('Error: you must configure the training of your model ("config_training" method) before configuring MLflow.')
+            raise ValueError("Error: You must configure the training of your model before configuring MLflow!\n"
+                             "Please use the config_training method.")
 
 
     def train(self):
@@ -134,15 +153,11 @@ class TrajModel(ABC):
         if not torch.cuda.is_available() :
             raise Exception("Error: Cuda is not available!")
         if self._trainer is None :
-            raise ValueError('Error: you must configure the training of your model!')
-        
-        # Specified tracking method
-        trainer_report = self._trainer.args.report_to
+            raise ValueError("Error: You must configure the training of your model!\n"
+                             "Please use the config_training method.")
 
         # MLflow tracking
-        if "mlflow" in trainer_report:
-            if self._mlflow_tracker is None :
-                raise ValueError("Error: you must configure MLflow before training your model!")
+        if "mlflow" in self._list_trackers:
             self._mlflow_tracker.train()
 
         # No tracking
@@ -178,7 +193,8 @@ class TrajModel(ABC):
         """Return the Hugging Face model.
         """
         if self._model is None :
-            raise ValueError("Error: The Hugging Face model associated with this TrajModel is not configured!")
+            raise ValueError("Error: The Hugging Face model associated with this TrajModel is not configured!\n"
+                             "Please use the config_model method.")
         return self._model
     
 
@@ -200,3 +216,10 @@ class TrajModel(ABC):
         
         elif choice == "All":
             return self._model.config
+        
+
+    def set_dataset(self, dataset : HuggingFaceTrajDataset):
+        self._dataset = dataset
+
+    def set_tokenizer(self, tokenizer : TrajTokenizer):
+        self._tokenizer = tokenizer
