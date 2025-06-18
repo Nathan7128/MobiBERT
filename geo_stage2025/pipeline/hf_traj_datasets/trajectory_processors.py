@@ -1,5 +1,5 @@
 """
-This Python module contains the implementation of all functions used for processing raw trajectory data :
+This Python module contains the implementation of all functions used for processing raw trajectory data:
   - Trajectory simplification
   - Coordinates encoding
   - And more...
@@ -16,7 +16,7 @@ from tqdm import tqdm
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
-def round_timestamp(dataframe : pd.DataFrame, timestamp_rounding = 120) -> pd.DataFrame:
+def round_timestamp(dataframe: pd.DataFrame, timestamp_rounding=120):
     """Simplify the locations for each user: this allows removing locations that are temporaly close (based on a selected time precision)
     in order to reduce the number of locations and thus the amount of data.
     
@@ -30,17 +30,17 @@ def round_timestamp(dataframe : pd.DataFrame, timestamp_rounding = 120) -> pd.Da
     simplified_dataframe = dataframe.copy()
 
     # Round the timestamp
-    simplified_dataframe['ts'] = (dataframe['ts'] // timestamp_rounding).astype('int64')
-    simplified_dataframe['ts'] *= timestamp_rounding
+    simplified_dataframe["ts"] = (dataframe["ts"] // timestamp_rounding).astype("int64")
+    simplified_dataframe["ts"] *= timestamp_rounding
 
     # Aggregate/merge locations with the same rounded timestamp by attributing them their average longitude and latitude
-    simplified_dataframe = simplified_dataframe.groupby(['uid', 'ts']).agg({'latitude': 'mean', 'longitude': 'mean'}).reset_index()
+    simplified_dataframe = simplified_dataframe.groupby(["uid", "ts"]).agg({"latitude": "mean", "longitude": "mean"}).reset_index()
 
     return simplified_dataframe
         
 
 
-def geohash_encode(dataframe : pd.DataFrame, encoding_precision = 8) -> pd.DataFrame:
+def geohash_encode(dataframe : pd.DataFrame, encoding_precision=8):
     """Encode coordinated (longitude and latitude) associated with each locations using GeoHash encoding.
 
     This function add a "geohash" column that contains encoded coordinates to the dataframe passed as a parameter.
@@ -52,13 +52,14 @@ def geohash_encode(dataframe : pd.DataFrame, encoding_precision = 8) -> pd.DataF
 
     encoded_dataframe = dataframe.copy()
 
-    encoded_dataframe["geohash"] = dataframe.apply(lambda x: geohash2.encode(x['latitude'], x['longitude'], precision = encoding_precision), axis=1)
+    encoded_dataframe["geohash"] = dataframe.apply(lambda x: geohash2.encode(x["latitude"], x["longitude"],
+                                                                             precision=encoding_precision), axis=1)
 
     return encoded_dataframe
 
 
 
-def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3*60*60, temporal_lag = 20*60) -> list[tuple[int, pd.DataFrame]] :
+def _create_user_sequences(user_trajectories: pd.DataFrame, temporal_window=3*60*60, temporal_lag=20*60):
     """Create and process sequences of encoded locations (trajectories) for a single user.
 
     This method is based on the "sliding window" technique, which is a principle of self-supervised learning.
@@ -75,14 +76,14 @@ def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3
     # Id of the user for these trajectories
     user_id = user_trajectories["uid"].iloc[0]
 
-    sorted_trajectories = user_trajectories.sort_values(by = "ts")
+    sorted_trajectories = user_trajectories.sort_values(by="ts")
 
     # Minimum and maximum timestamp for this user
     min_timestamp = sorted_trajectories["ts"].min()
     max_timestamp = sorted_trajectories["ts"].max()
 
     # List that will contain all the sequences created using the sliding window technique
-    user_sequences = []
+    user_sequences: list[tuple[int, pd.DataFrame]] = []
 
     # Loop that iterates over the start timestamp of each sequence
     for sequence_start in range(min_timestamp, max_timestamp - temporal_window, temporal_lag):
@@ -90,25 +91,25 @@ def _create_user_sequences(user_trajectories : pd.DataFrame, temporal_window = 3
         end_sequence = sequence_start + temporal_window
 
         # Filter for the sequence corresponding to the temporal window
-        sequence_mask = (sorted_trajectories['ts'] >= sequence_start) & (sorted_trajectories['ts'] < end_sequence)
+        sequence_mask = (sorted_trajectories["ts"] >= sequence_start) & (sorted_trajectories["ts"] < end_sequence)
         sequence = sorted_trajectories[sequence_mask]
 
         # Add the created sequence to the list containing all sequences for this user
-        if len(sequence) > 0 :
+        if len(sequence) > 0:
             user_sequences.append((user_id, sequence))
 
     return user_sequences
 
 
 
-def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, temporal_lag = 20*60, use_threading = False) -> pd.DataFrame :
+def create_sequences(dataframe: pd.DataFrame, temporal_window=3*60*60, temporal_lag=20*60, use_threading=False):
     """Create a Pandas dataframe of spatio-temporal sequences (trajectories) using the "sliding window" technique,
     which is a principle of self-supervised learning.
 
     The created dataframe will contain, for each sequence, the following information (columns):
-    - "label" : user id associated with the sequence
-    - "text" : list of encoded coordinates (longitude and latitude) composing the sequence
-    - "timestamps" : list of timestamps (in seconds) associated with each location (encoded coordinates) in the sequence
+    - "label": user id associated with the sequence
+    - "text": list of encoded coordinates (longitude and latitude) composing the sequence
+    - "timestamps": list of timestamps (in seconds) associated with each location (encoded coordinates) in the sequence
 
     Args:
         dataframe (pd.DataFrame): Dataframe of trajectory data.
@@ -126,7 +127,7 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
     all_sequences = []
 
     # a) Create sequences using multithreading
-    if use_threading :
+    if use_threading:
         # Create the threads pool
         with concurrent.futures.ThreadPoolExecutor() as executor:
             # List that will contain all tasks to be executed in parallel
@@ -137,17 +138,17 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
                 tasks_list.append(task)
 
             # Execute the tasks using multithreading
-            for future in tqdm(concurrent.futures.as_completed(tasks_list), total = len(tasks_list), desc="Creating sequences"):
+            for future in tqdm(concurrent.futures.as_completed(tasks_list), total=len(tasks_list), desc="Creating sequences"):
                 user_sequences = future.result()
                 # Add the sequences (if they are not empty) created for the iterated user to the list of all sequences
                 all_sequences.extend(user_sequences)
 
     # b) Create sequences without parallel processing
-    else :
+    else:
         # Create the sequences for all users
-        for user_id, user_trajectories in tqdm(dataframe.groupby("uid"), total = dataframe["uid"].nunique(), desc="Creating sequences"):
+        for user_id, user_trajectories in tqdm(dataframe.groupby("uid"), total=dataframe["uid"].nunique(), desc="Creating sequences"):
             # Sequences created for the current user
-            user_sequences = _create_user_sequences(user_trajectories = user_trajectories)
+            user_sequences = _create_user_sequences(user_trajectories=user_trajectories)
             all_sequences.extend(user_sequences)
 
 
@@ -155,13 +156,13 @@ def create_sequences(dataframe : pd.DataFrame, temporal_window = 3*60*60, tempor
 
     sequence_dict_list = []
 
-    for sequence in all_sequences :
-        sequence[1].drop('uid', axis=1, inplace=True)
+    for sequence in all_sequences:
+        sequence[1].drop("uid", axis=1, inplace=True)
         sequence[1].reset_index(drop=True)
         sequence_dict_list.append({
-            "label" : sequence[0],
-            "text" : " ".join(sequence[1]['geohash'].to_list()),
-            'timestamps': sequence[1]['ts'].to_list()
+            "label": sequence[0],
+            "text": " ".join(sequence[1]["geohash"].to_list()),
+            "timestamps": sequence[1]["ts"].to_list()
         })
 
     return pd.DataFrame(sequence_dict_list)

@@ -22,15 +22,14 @@ from datasets import Dataset
 
 from pipeline.utils import get_module_classes
 from pipeline.traj_tokenizers.utils import batch_iterator, tokenizers_dir, hf_tokenizer_dirname, extra_info_filename
-from pipeline import hf_traj_datasets
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
-class TrajTokenizer(ABC) :
+class TrajTokenizer(ABC):
     """Class that implements and trains a Hugging Face Tokenizer associated with a trajectory dataset.
 
-    This tokenizer is initialized and pre-trained within this class,
+    This tokenizer is initialized and trained within this class,
     and can be used to tokenize encoded spatio-temporal sequences.  
     Each tokenizer can have multiple versions (one per dataset).  
 
