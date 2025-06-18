@@ -37,6 +37,11 @@ class HuggingFaceTrajDataset(ABC):
     the dataframe of processed data (e.g., spatio-temporal data converted into spatio-temporal sequences composed of encoded coordinates)
     and the Hugging Face dataset version of the processed data.  
 
+    Each HuggingFaceTrajDataset can be saved to a directory within your local files, with the
+    same name as "dataset_name".  
+    However, if your try to save a HuggingFaceTrajDataset for which the final Hugging Face dataset
+    (the "hf_dataset" attribute) has not been created, it will be automatically instantiated by the "save" method.
+
     This Hugging Face dataset aims to be used by a Deep Learning model (encoder).  
 
     The trajectory data must include the following columns:  
@@ -109,6 +114,8 @@ class HuggingFaceTrajDataset(ABC):
         # Load the Hugging Face dataset associated with this HuggingFaceTrajDataset
         hf_dataset_path = os.path.join(dataset_dir, hf_dataset_dirname)
         dataset._hf_dataset = hugging_face_dataset.load_from_disk(dataset_path=hf_dataset_path)
+        # Set the "is_hf_dataset_created" attribute to True because every saved
+        # HuggingFaceTrajDataset is associated with an existing Hugging Face dataset
         dataset._is_hf_dataset_created = True
 
         return dataset
@@ -155,7 +162,7 @@ class HuggingFaceTrajDataset(ABC):
             - Longitude: "longitude"
         """
 
-        print("\nINITIAL DATA LOADING...\n")
+        print("\nLOADING THE INITIAL DATA...\n")
     
 
     @abstractmethod
@@ -169,7 +176,7 @@ class HuggingFaceTrajDataset(ABC):
         if self._initial_dataframe is None :
             self._load_data()
 
-        print("\nINITIAL DATA PROCESSING...\n")
+        print("\nPROCESSING THE INITIAL DATA...\n")
     
 
     def _create_hf_dataset(self):
@@ -183,7 +190,7 @@ class HuggingFaceTrajDataset(ABC):
         if self._processed_dataframe is None:
             self._process_data()
 
-        print("\nHUGGING FACE DATASET CREATING...\n")
+        print("\nCREATING THE HUGGING FACE DATASET...\n")
 
         self._hf_dataset = hugging_face_dataset.from_pandas(self._processed_dataframe)
         self._is_hf_dataset_created = True
