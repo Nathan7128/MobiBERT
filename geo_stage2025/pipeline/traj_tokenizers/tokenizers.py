@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from functools import partial
 from typing import Any
 
-from tokenizers import ByteLevelBPETokenizer
+from tokenizers.implementations import ByteLevelBPETokenizer
 from tokenizers.processors import BertProcessing
 from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFast, PreTrainedTokenizerBase
 from datasets import Dataset
@@ -33,8 +33,8 @@ class TrajTokenizer(ABC):
     To get the final Hugging Face tokenizer associated with a TrajTokenizer,
     you must initialize and train it (using the "initialize" and "train" methods).
 
-    You must subclass this class to create a specific tokenizer
-    (e.g., a tokenizer used to process spatio-temporal sequences).
+    You must subclass this class to create a specific tokenizer (e.g., a tokenizer
+    used to process spatio-temporal sequences for Roberta model).
 
     Each tokenizer can be saved in a directory within your local files, which have
     the same name as the tokenizer's "tokenizer_name".  
@@ -167,7 +167,7 @@ class TrajTokenizer(ABC):
     @abstractmethod
     def initialize(self):
         """Creates the initial Hugging Face tokenizer before its training
-        by instantiating its initial model and specifications.
+        by instantiating its initial architecture and specifications.
 
         You cannot initialize a tokenizer that has been already initialized
         (if the Hugging Face tokenizer has already been instantied).
@@ -281,47 +281,59 @@ class TrajTokenizer(ABC):
         # Create the function that will be input to the "map" function to tokenize the dataset by batch
         tokenizer_sequence_function = partial(
             self.tokenize_sequence,
-            truncation = truncation,
-            padding_method = padding_method,
+            truncation=truncation,
+            padding_method=padding_method,
             )
         
         return dataset.map(tokenizer_sequence_function, batched=True)
 
 
 
-class RobertaTrajTokenizer(TrajTokenizer) :
+class RobertaTrajTokenizer(TrajTokenizer):
     """Class that inherits from TrajTokenizer and represents the Tokenizer used by a Roberta model.
 
     See the TrajTokenizer documentation for additional information.
 
     Args:
-        tokenizer_name (str, optional): _description_. Defaults to "roberta_tokenizer".
-        dataset (_type_, optional): _description_. Defaults to None.
-        vocab_size (int, optional): _description_. Defaults to 52000.
-        sequences_max_length (int, optional): _description_. Defaults to 512.
+        tokenizer_name (str, optional): Name of the tokenizer used for storage. Defaults to "roberta_tokenizer".
+        dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
+        vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to 52000.
+        sequences_max_length (Maximum number of tokens per sequence, optional): _description_. Defaults to 512.
     """
 
-    def __init__(self, tokenizer_name = "roberta_tokenizer", dataset = None, vocab_size = 52000,
-                 sequences_max_length = 512):
+    def __init__(self, tokenizer_name="roberta_tokenizer", dataset=None, vocab_size=52000,
+                 sequences_max_length=512):
         super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
 
+
+    def initialize(self):
+        super().initialize()
+        # Instantiate the initial Byte-Level Byte Pair Encoding tokenizer
+        self._hf_tokenizer = ByteLevelBPETokenizer()
+
     
-    def _initialize(self):
-        super()._initialize()
-        
-        # Initialize the tokenization algorithm
-        BPE_tokenizer = ByteLevelBPETokenizer()
+    def train(self):
+        """Trains a tokenizer based on the Byte-Level Byte Pair Encoding algorithm for the Roberta model.
+
+        This tokenizer uses the following special tokens:
+            - unk_token: "unk"
+            - pad_token: "pad"
+            - cls_token: "s"
+            - sep_token: "/s"
+            - mask_token: "mask"
+        """
+        init_tokenizer = self._hf_tokenizer
 
         # Train the initial tokenizer with the dataset
-        BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._hf_dataset),
+        init_tokenizer.train_from_iterator(
+            batch_iterator(batch_size=1000, dataset=self._hf_dataset),
             vocab_size=self._vocab_size,
             special_tokens=["<s>", "<pad>", "</s>", "<unk>", "<mask>"]
         )
 
         # Create the final tokenizer with the correct architecture
         tokenizer = RobertaTokenizerFast(
-            tokenizer_object=BPE_tokenizer._tokenizer,
+            tokenizer_object=init_tokenizer._tokenizer,
             # Special tokens
             unk_token="<unk>",
             pad_token="<pad>",
@@ -337,8 +349,8 @@ class RobertaTrajTokenizer(TrajTokenizer) :
 
         # Define the post-processing method
         tokenizer._tokenizer.post_processor = BertProcessing(
-            ("</s>", BPE_tokenizer.token_to_id("</s>")),
-            ("<s>", BPE_tokenizer.token_to_id("<s>")),
+            ("</s>", init_tokenizer.token_to_id("</s>")),
+            ("<s>", init_tokenizer.token_to_id("<s>")),
         )
 
         self._hf_tokenizer = tokenizer
@@ -352,39 +364,54 @@ class DebertaTrajTokenizer(TrajTokenizer) :
     See the TrajTokenizer documentation for additional information.
 
     Args:
-        tokenizer_name (str, optional): _description_. Defaults to "deberta_tokenizer".
-        dataset (_type_, optional): _description_. Defaults to None.
-        vocab_size (int, optional): _description_. Defaults to 52000.
-        sequences_max_length (int, optional): _description_. Defaults to 512.
+        tokenizer_name (str, optional): Name of the tokenizer used for storage. Defaults to "roberta_tokenizer".
+        dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
+        vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to 52000.
+        sequences_max_length (Maximum number of tokens per sequence, optional): _description_. Defaults to 512.
     """
 
     def __init__(self, tokenizer_name = "deberta_tokenizer", dataset = None, vocab_size = 52000,
                  sequences_max_length = 512):
         super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
 
-    
-    def _initialize(self):
-        super()._initialize()
 
-        # Initialize the tokenization algorithm
-        BPE_tokenizer = ByteLevelBPETokenizer()
+    def initialize(self):
+        super().initialize()
+        # Instantiate the initial Byte-Level Byte Pair Encoding tokenizer
+        self._hf_tokenizer = ByteLevelBPETokenizer()
+
+    
+    def train(self):
+        """Trains a tokenizer based on the Byte-Level Byte Pair Encoding algorithm for the Deberta model.
+
+        This tokenizer uses the following special tokens:
+            - bos_token: "CLS"
+            - eos_token: "SEP"
+            - sep_token: "SEP"
+            - cls_token: "CLS"
+            - unk_token: "UNK"
+            - pad_token: "PAD"
+            - mask_token: "MASK"
+
+        See the documentation of the TrajTokenizer.train method for additional information.
+        """
+        init_tokenizer = self._hf_tokenizer
 
         # Train the initial tokenizer with the dataset
-        BPE_tokenizer.train_from_iterator(
-            batch_iterator(batch_size = 1000, dataset = self._hf_dataset),
+        init_tokenizer.train_from_iterator(
+            batch_iterator(batch_size=1000, dataset=self._hf_dataset),
             vocab_size=self._vocab_size,
             special_tokens=["[CLS]", "[SEP]", "[SEP]", "[UNK]", "[PAD]", "[MASK]"]
         )
-
         # Create the final tokenizer with the correct architecture
         tokenizer = DebertaTokenizerFast(
-            tokenizer_object=BPE_tokenizer._tokenizer,
+            tokenizer_object=init_tokenizer._tokenizer,
             # Special tokens
-            bos_token = "[CLS]",
-            eos_token = "[SEP]",
-            sep_token = "[SEP]",
-            cls_token = "[CLS]",
-            unk_token = "[UNK]",
+            bos_token="[CLS]",
+            eos_token="[SEP]",
+            sep_token="[SEP]",
+            cls_token="[CLS]",
+            unk_token="[UNK]",
             pad_token="[PAD]",
             mask_token="[MASK]"
         )
@@ -396,9 +423,6 @@ class DebertaTrajTokenizer(TrajTokenizer) :
 
         # Define the post-processing method
         tokenizer._tokenizer.post_processor = BertProcessing(
-            ("[SEP]", BPE_tokenizer.token_to_id("[SEP]")),
-            ("[CLS]", BPE_tokenizer.token_to_id("[CLS]")),
+            ("[SEP]", init_tokenizer.token_to_id("[SEP]")),
+            ("[CLS]", init_tokenizer.token_to_id("[CLS]")),
         )
-
-        self._hf_tokenizer = tokenizer
-        self._is_trained = True
