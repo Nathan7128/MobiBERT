@@ -7,10 +7,11 @@ This Python module contains variables, functions, and other elements that may be
 # External libraries
 
 import os
-import sys
-sys.path.append("geo_stage2025")
 
 # Internal libraries
+
+import sys
+sys.path.append("geo_stage2025")
 
 from pipeline.utils import library_data_dir
 

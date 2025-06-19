@@ -6,8 +6,6 @@ This Python module contains the implementation of the custom Hugging Face tokeni
 
 # External libraries
 
-import sys
-sys.path.append("geo_stage2025")
 import os
 import json
 from abc import ABC, abstractmethod
@@ -20,6 +18,9 @@ from transformers import AutoTokenizer, RobertaTokenizerFast, DebertaTokenizerFa
 from datasets import Dataset
 
 # Internal libraries
+
+import sys
+sys.path.append("geo_stage2025")
 
 from pipeline.utils import get_module_classes
 from pipeline.traj_tokenizers.utils import batch_iterator, tokenizers_dir, hf_tokenizer_dirname, extra_info_filename
@@ -111,7 +112,7 @@ class TrajTokenizer(ABC):
         # if it exists in the local data
         dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
-            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir dataset_dir)
+            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir, dataset_dir)
         else:
             dataset = None
 

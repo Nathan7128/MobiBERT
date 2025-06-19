@@ -9,17 +9,18 @@ These models are implemented to process trajectory data.
 
 import os
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
-import sys
-sys.path.append("geo_stage2025")
 import json
 from abc import abstractmethod
 
-from transformers import (PreTrainedModel, AutoModelForSequenceClassification, TrainingArguments)
+from transformers import (AutoModelForSequenceClassification, TrainingArguments)
 from transformers.trainer import Trainer
 from transformers.trainer_utils import EvalPrediction
 from datasets import Dataset
 
 # Internal libraries
+
+import sys
+sys.path.append("geo_stage2025")
 
 from pipeline.utils import mlflow_data_dir, get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
@@ -66,8 +67,7 @@ class TrajFineTunedModel(TrajModel):
         
     @staticmethod
     def load_from_file(model_dir):
-        if not(os.path.exists(model_dir)):
-            raise FileNotFoundError("Error: No TrajFineTunedModel is stored here!")
+        super().load_from_file(model_dir)
     
         extra_info_path = os.path.join(model_dir, extra_info_filename)
         with open(extra_info_path, "r") as f:

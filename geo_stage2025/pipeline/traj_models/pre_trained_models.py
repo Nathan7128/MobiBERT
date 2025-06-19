@@ -1,24 +1,25 @@
 """
-This Python module contains the implementations of the classes that represent Hugging Face models used for pre-training task.
-These models are implemented to process trajectory data.
+This Python module contains the implementations of TrajModel subclasses that represent Hugging Face models used for pre-training tasks.
+
+These models are designed to process trajectory data and should logically be fine-tuned after pre-training.
 """
 
 # --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
 
 # External libraries
 
-import sys
-sys.path.append("geo_stage2025")
 import os
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 import json
-from abc import abstractmethod
 
 from transformers import (RobertaConfig, DebertaConfig, ModernBertConfig, RobertaForMaskedLM, DebertaForMaskedLM, ModernBertForMaskedLM,
                           DataCollatorForLanguageModeling, TrainingArguments, AutoModelForPreTraining)
 from transformers.trainer import Trainer
 
 # Internal libraries
+
+import sys
+sys.path.append("geo_stage2025")
 
 from pipeline.utils import mlflow_data_dir, get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
@@ -30,36 +31,36 @@ from pipeline.traj_models.traj_model import TrajModel
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
 _model_checkpoints_dir = os.path.join(pre_trained_models_dir, "checkpoints")
-"""Directory containing the model checkpoint data."""
+"""Path to the directory that contains the model checkpoint data."""
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajPreTrainedModel(TrajModel):
-    """Class that inherits from TrajModel and represents a Hugging Face pre-trainer model used for trajectory data processing.
+    """Class that inherits from TrajModel and represents a Hugging Face PreTrainedModel used for trajectory data processing.
 
-    The pre-training technique used is the Masked Language Modeling, derived from self-supervised learning.  
-    See the TrajModel documentation for additional information.  
-    If a pre-trained model with the same name as "model_name" already exists in your local data, then
-    the model will be automatically loaded, along with the tokenizer used to preprocess data and the previous specified dataset.
+    The pre-training technique used is the Masked Language Modeling, derived from self-supervised learning.
+
+    See the TrajModel documentation for additional information.
 
     Args:
-        model_name (str): Name used to store the model in the local library data storage
-        dataset (HuggingFaceTrajDataset, optional): Dataset used to train the model. The input data should not be preprocessed (padded, truncated, etc.).
-            In fact, the dataset should only include at least a "text" column containing the text sequences used to train the model. Defaults to None.
-        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model training. Defaults to None.
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to pre-train the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model pre-training. Defaults to None.
     """
 
-    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset = None, tokenizer : TrajTokenizer = None):
-        super().__init__(model_name = model_name, dataset = dataset)
+    def __init__(self, model_name: str, dataset: HuggingFaceTrajDataset=None, tokenizer: TrajTokenizer=None):
+        super().__init__(model_name=model_name, dataset=dataset)
 
-        # Directory containing the data related to this TrajPreTrainedModel
+        # Path to the directory that contains the data related to this TrajPreTrainedModel
         self._model_dir = os.path.join(pre_trained_models_dir, model_name)
-        # Path to the Hugging Face PreTrained model
+        # Path to the Hugging Face PreTrainedModel
         self._hf_model_path : str = os.path.join(self._model_dir, hf_model_dirname)
-        # Path to the JSON file containing additional information about the TrajPreTrainedModel instance
+        # Path to the JSON file containing additional information about the TrajPreTrainedModel
         self._extra_info_path = os.path.join(self._model_dir, extra_info_filename)
 
-        # Key model parameters (only those configurable by the user)
+        # Dictionary containing the key model parameters (only those configurable by the user)
         self._model_params : dict[str] = None
         
         # Tokenizer used to preprocess the dataset
@@ -68,32 +69,40 @@ class TrajPreTrainedModel(TrajModel):
         
     @staticmethod
     def load_from_file(model_dir):
-        if not(os.path.exists(model_dir)):
-            raise FileNotFoundError("Error: No TrajPreTrainedModel is stored here!")
-    
+        super().load_from_file(model_dir)
+
+        # Load the file that contains additional information
         extra_info_path = os.path.join(model_dir, extra_info_filename)
         with open(extra_info_path, "r") as f:
             extra_info = json.load(f)
 
+        # Load the HuggingFaceTrajDataset previously associated with the saved TrajPreTrainedModel
+        # if it exists in the local data
         dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
-            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir = dataset_dir)
+            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir=dataset_dir)
         else :
             dataset = None
 
+        # Load the TrajTokenizer previously assiocated with the saved TrajPreTrainedModel
         tokenizer_dir = extra_info["tokenizer_dir"]
+        # Exception if it is no longer present in the local files
         if not(os.path.exists(tokenizer_dir)):
-            raise FileNotFoundError("Error: The TrajTokenizer associated with this TrajModel has been deleted "
+            raise FileNotFoundError("Error: The TrajTokenizer previously associated with this TrajModel has been deleted "
                                   f"or moved from your local data!\nExpected path: {tokenizer_dir}")
-        tokenizer = TrajTokenizer.load_from_file(tokenizer_dir = tokenizer_dir)
+        tokenizer = TrajTokenizer.load_from_file(tokenizer_dir=tokenizer_dir)
 
+        # Retrieve the class of the saved TrajPreTrainedModel
         model_classes = get_module_classes(sys.modules[__name__])
         model_class : type[TrajPreTrainedModel] = model_classes[extra_info["class"]]
 
-        traj_model = model_class(model_name = extra_info["name"], dataset = dataset, tokenizer = tokenizer)
-        hf_model_path = os.path.join(model_dir, hf_model_dirname)
-        traj_model._model = AutoModelForPreTraining.from_pretrained(pretrained_model_name_or_path = hf_model_path)
+        # Instantiate the new TrajPreTrainedModel from the information loaded from the saved TrajPreTrainedModel
+        traj_model = model_class(model_name=extra_info["name"], dataset=dataset, tokenizer=tokenizer)
         traj_model._model_params = extra_info["model_params"]
+
+        # Load the Hugging Face PreTrainedModel from the directory containing the saved TrajPreTrainedModel
+        hf_model_path = os.path.join(model_dir, hf_model_dirname)
+        traj_model._model = AutoModelForPreTraining.from_pretrained(pretrained_model_name_or_path=hf_model_path)
 
         return traj_model
 
