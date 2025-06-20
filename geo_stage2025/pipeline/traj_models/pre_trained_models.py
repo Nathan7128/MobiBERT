@@ -47,7 +47,8 @@ class TrajPreTrainedModel(TrajModel):
         dataset (HuggingFaceTrajDataset, optional): Dataset used to pre-train the model.  
             The input data should not be preprocessed (padded, truncated, etc.).  
             It must include at least a "text" column containing the text sequences used for training. Defaults to None.
-        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model pre-training. Defaults to None.
+        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model pre-training.  
+            Defaults to None.
     """
 
     def __init__(self, model_name: str, dataset: HuggingFaceTrajDataset=None, tokenizer: TrajTokenizer=None):
@@ -110,65 +111,93 @@ class TrajPreTrainedModel(TrajModel):
     def save(self):
         super().save()
 
+        # Save the additional information related to the TrajPreTrainedModel
         model_info = {
-            "name" : self._name,
-            "model_params" : self._model_params,
-            "dataset_dir" : self._dataset.get_dir(),
-            "tokenizer_dir" : self._tokenizer.get_dir(),
+            "name": self._name,        # Name of the TrajPreTrainedModel
+            "model_params": self._model_params,        # _model_params attribute
+            "dataset_dir": self._dataset.get_dir(),        # Path to the directory containing the associated HuggingFaceTrajDataset
+            "tokenizer_dir": self._tokenizer.get_dir(),        # Path to the directory containing the associated TrajTokenizer
         }
 
         with open(self._extra_info_path, "w") as file:
-            json.dump(obj = model_info, fp = self._extra_info_path)
+            json.dump(obj=model_info, fp=self._extra_info_path)
 
 
-    def config_mlflow(self, params_to_log : dict[str] = {}, track_loss = True, system_metrics = True):
-        """Configure and create an MLflow tracker to be used during model training.
+    def config_mlflow(self, params_to_log: dict[str] = {}, track_loss=True, system_metrics=True):
+        """Configures and creates an MLflow tracker to be used during model pre-training.
+
+        Before configuring the MLflow tracker, you must configure the training parameters of your model using the
+        "config_training" method.
+
+        This method instantiates an MLflowTracker object by associating it with:
+        - The name of the run displayed in the MLflow User Interface for this training
+        - The Trainer instance of your Hugging Face model
+        - The parameters to log and display in the MLflow UI
+        - The metrics (training loss and system performance) that will be used to track model performance during its training
 
         Args:
             params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
-                Please call the "get_model_params" method to view the model parameters. Defaults to None.
-            track_loss (bool, optional): Whether to track the loss during  model training. Defaults to True.
+                Use the "get_model_params" method to view the model parameters. Defaults to {}.
+            track_loss (bool, optional): Whether to track the loss during model training. Defaults to True.
             system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
                 during model training. Defaults to True.
         """
+
         super().config_mlflow()
 
+        # The only metric available to evaluate a TrajPreTrainedModel training
         loss = "loss" if track_loss else None
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
-        self._mlflow_tracker = MLflowTracker(trainer = self._trainer, params_to_log = params_to_log, tracking_metrics = [loss],
-                                             system_metrics = system_metrics, tracking_name = self._name)
-        self._mlflow_tracker.setup(experiment_name = "Pre-trained Models", tracking_data_path = mlflow_data_dir)
+        self._mlflow_tracker = MLflowTracker(trainer=self._trainer, params_to_log=params_to_log, tracking_metrics=[loss],
+                                             system_metrics=system_metrics, tracking_name=self._name)
+        self._mlflow_tracker.setup(experiment_name="Pre-trained Models", tracking_data_path=mlflow_data_dir)
 
+        # Update the list of available Trackers since MLflow is now configured
         self._list_trackers.append("mlflow")
 
 
 
 class DebertaTrajPreTrained(TrajPreTrainedModel) :
-    """Class that inherits from TrajPreTrainedModel and represents a Hugging Face pre-trainer for Deberta model.
+    """Class that inherits from TrajPreTrainedModel and enables the pre-training of the Deberta model.
 
     See the TrajPreTrainedModel documentation for additional information.
 
     Args:
-        model_name (str, optional): _description_. Defaults to None.
-        dataset (_type_, optional): _description_. Defaults to None.
-        tokenizer (_type_, optional): _description_. Defaults to None.
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to pre-train the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model pre-training.  
+            Defaults to None.
     """
 
-    def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
+    def __init__(self, model_name: str, dataset=None, tokenizer=None):
         super().__init__(model_name, dataset, tokenizer)
 
     
     def preprocess_data(self):
         super().preprocess_data()
 
-        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
+        # The preprocessing only consists of tokenizing the dataset
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
 
 
-    def config_model(self, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
+    def config_model(self, num_attention_heads=12, num_hidden_layers=12, hidden_size=768, intermediate_size=3072):
+        """Configures the architecture of the Deberta model by instantiating a new Hugging Face model used for Masked Language Modeling.
+
+        This method also assigns to this TrajPreTrainedModel the parameters specified as arguments.
+
+        Args:
+            num_attention_heads (int, optional): Number of heads used in the MHA layers of the encoder. Defaults to 12.
+            num_hidden_layers (int, optional): Number of attention blocks in the encoder (MHA + FFN). Defaults to 12.
+            hidden_size (int, optional): Dimensionality of the encoder layers. Defaults to 768.
+            intermediate_size (int, optional): Dimension of the FFN. Defaults to 3072.
+        """
+
         super().config_model()
 
-        # Create a dictionary containing the function's parameters
+        # Create a dictionary containing the function's parameters (i.e., the model parameters)
         model_params = locals().copy()
         model_params.pop("self")
         self._model_params = model_params
@@ -179,75 +208,96 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
 
         # Create a Hugging Face model configuration instance
         config = DebertaConfig(
-            num_attention_heads = num_attention_heads,
-            num_hidden_layers = num_hidden_layers,
-            hidden_size = hidden_size,
-            intermediate_size = intermediate_size,
+            num_attention_heads=num_attention_heads,
+            num_hidden_layers=num_hidden_layers,
+            hidden_size=hidden_size,
+            intermediate_size=intermediate_size,
             # Config the vocabulary of the model
-            max_position_embeddings = self._tokenizer.get_sequence_max_length(),
-            vocab_size = self._tokenizer.get_vocab_size(),
-            pad_token_id = tokenizer_vocab[special_tokens_map["pad_token"]],
+            max_position_embeddings=self._tokenizer.get_sequence_max_length(),
+            vocab_size=self._tokenizer.get_vocab_size(),
+            pad_token_id=tokenizer_vocab[special_tokens_map["pad_token"]],
         )
 
         # Create the PreTrainedModel instance
-        self._model = DebertaForMaskedLM(config = config)
+        self._model = DebertaForMaskedLM(config=config)
 
     
-    def config_training(self, mlm_probability = 0.15, nb_epochs = 2, batch_size = 32):
+    def config_training(self, mlm_probability=0.15, nb_epochs=2, batch_size=32):
+        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
+        and creates the Hugging Face Trainer used for model training.
+
+        Args:
+            mlm_probability (float, optional): The probability with which to (randomly) mask tokens in the input. Defaults to 0.15.
+            nb_epochs (int, optional): Number of training epochs. Defaults to 2.
+            batch_size (int, optional): Size of input batches. Defaults to 32.
+        """
+
         super().config_training()
 
         # Data Collator instance for Masked Language Modeling
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_hf_tokenizer(), mlm = True,
-                                                        mlm_probability = mlm_probability)
+        data_collator = DataCollatorForLanguageModeling(tokenizer=self._tokenizer.get_hf_tokenizer(), mlm=True,
+                                                        mlm_probability=mlm_probability)
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
-            output_dir = os.path.join(_model_checkpoints_dir, self._name),
-            overwrite_output_dir = True,
-            num_train_epochs = nb_epochs,
-            per_device_eval_batch_size = batch_size,
-            save_steps = 2000,
-            save_total_limit = 20,
-            prediction_loss_only = True,
-            report_to = self._list_trackers,
+            output_dir=os.path.join(_model_checkpoints_dir, self._name),      # Path to the directory that will contain the model training checkpoints
+            overwrite_output_dir=True,
+            num_train_epochs=nb_epochs,
+            per_device_eval_batch_size=batch_size,
+            save_steps=2000,
+            save_total_limit=20,
+            prediction_loss_only=True,
+            report_to=self._list_trackers,
         )
 
-        # Preprocess the dataset before passing it to the model Trainer
-        self._process_data()
-
         # Create the model Trainer instance
-        self._trainer = Trainer(model = self._model,
-                                args = training_args,
-                                data_collator = data_collator,
-                                train_dataset = self._processed_dataset)
+        self._trainer = Trainer(model=self._model,
+                                args=training_args,
+                                data_collator=data_collator,
+                                train_dataset=self._preprocessed_dataset)
 
 
 
-class RobertaTrajPreTrained(TrajPreTrainedModel) :
-    """Class that inherits from TrajPreTrainedModel and represents a Hugging Face pre-trainer for Roberta model.
+class RobertaTrajPreTrained(TrajPreTrainedModel):
+    """Class that inherits from TrajPreTrainedModel and enables the pre-training of the Roberta model.
 
     See the TrajPreTrainedModel documentation for additional information.
 
     Args:
-        model_name (str, optional): _description_. Defaults to None.
-        dataset (_type_, optional): _description_. Defaults to None.
-        tokenizer (_type_, optional): _description_. Defaults to None.
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to pre-train the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model pre-training.  
+            Defaults to None.
     """
 
-    def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
+    def __init__(self, model_name: str, dataset=None, tokenizer=None):
         super().__init__(model_name, dataset, tokenizer)
 
     
-    def _process_data(self):
-        super()._process_data()
+    def preprocess_data(self):
+        super().preprocess_data()
 
-        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
+        # The preprocessing only consists of tokenizing the dataset
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
 
 
-    def config_model(self, num_attention_heads = 12, num_hidden_layers = 12, hidden_size = 768, intermediate_size = 3072) :
+    def config_model(self, num_attention_heads=12, num_hidden_layers=12, hidden_size=768, intermediate_size=3072):
+        """Configures the architecture of the Roberta model by instantiating a new Hugging Face model used for Masked Language Modeling.
+
+        This method also assigns to this TrajPreTrainedModel the parameters specified as arguments.
+
+        Args:
+            num_attention_heads (int, optional): Number of heads used in the MHA layers of the encoder. Defaults to 12.
+            num_hidden_layers (int, optional): Number of attention blocks in the encoder (MHA + FFN). Defaults to 12.
+            hidden_size (int, optional): Dimensionality of the encoder layers. Defaults to 768.
+            intermediate_size (int, optional): Dimension of the FFN. Defaults to 3072.
+        """
+
         super().config_model()
 
-        # Create a dictionary containing the function's parameters
+        # Create a dictionary containing the function's parameters (i.e., the model parameters)
         model_params = locals().copy()
         model_params.pop("self")
         self._model_params = model_params
@@ -258,70 +308,99 @@ class RobertaTrajPreTrained(TrajPreTrainedModel) :
 
         # Create a Hugging Face model configuration instance
         config = RobertaConfig(
-            num_attention_heads = num_attention_heads,
-            num_hidden_layers = num_hidden_layers,
-            hidden_size = hidden_size,
-            intermediate_size = intermediate_size,
+            num_attention_heads=num_attention_heads,
+            num_hidden_layers=num_hidden_layers,
+            hidden_size=hidden_size,
+            intermediate_size=intermediate_size,
             # Config the vocabulary of the model
-            max_position_embeddings = self._tokenizer.get_sequence_max_length(),
-            vocab_size = self._tokenizer.get_vocab_size(),
-            bos_token_id = tokenizer_vocab[special_tokens_map["bos_token"]],
-            eos_token_id = tokenizer_vocab[special_tokens_map["eos_token"]],
-            pad_token_id = tokenizer_vocab[special_tokens_map["pad_token"]],
+            max_position_embeddings=self._tokenizer.get_sequence_max_length(),
+            vocab_size=self._tokenizer.get_vocab_size(),
+            bos_token_id=tokenizer_vocab[special_tokens_map["bos_token"]],
+            eos_token_id=tokenizer_vocab[special_tokens_map["eos_token"]],
+            pad_token_id=tokenizer_vocab[special_tokens_map["pad_token"]],
         )
         
         # Create the PreTrainedModel instance
-        self._model = RobertaForMaskedLM(config = config)
+        self._model = RobertaForMaskedLM(config=config)
 
     
-    def config_training(self, use_mlflow = True, mlm_probability = 0.15, nb_epochs = 2, batch_size = 32):
+    def config_training(self, mlm_probability=0.15, nb_epochs=2, batch_size=32):
+        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
+        and creates the Hugging Face Trainer used for model training.
+
+        Args:
+            mlm_probability (float, optional): The probability with which to (randomly) mask tokens in the input. Defaults to 0.15.
+            nb_epochs (int, optional): Number of training epochs. Defaults to 2.
+            batch_size (int, optional): Size of input batches. Defaults to 32.
+        """
+        
         super().config_training()
 
         # Data Collator instance for Masked Language Modeling
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_hf_tokenizer(), mlm = True,
-                                                        mlm_probability = mlm_probability)
+        data_collator = DataCollatorForLanguageModeling(tokenizer=self._tokenizer.get_hf_tokenizer(), mlm=True,
+                                                        mlm_probability=mlm_probability)
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
-            output_dir = os.path.join(_model_checkpoints_dir, self._name),
-            overwrite_output_dir = True,
-            num_train_epochs = nb_epochs,
-            per_device_eval_batch_size = batch_size,
-            save_steps = 2000,
-            save_total_limit = 20,
-            prediction_loss_only = True,
-            fp16 = True,
-            report_to = self._list_trackers,
+            output_dir=os.path.join(_model_checkpoints_dir, self._name),      # Path to the directory that will contain the model training checkpoints
+            overwrite_output_dir=True,
+            num_train_epochs=nb_epochs,
+            per_device_eval_batch_size=batch_size,
+            save_steps=2000,
+            save_total_limit=20,
+            prediction_loss_only=True,
+            fp16=True,
+            report_to=self._list_trackers,
         )
 
         # Create the model Trainer instance
-        self._trainer = Trainer(model = self._model,
-                                args = training_args,
-                                data_collator = data_collator,
-                                train_dataset = self._processed_dataset)
+        self._trainer = Trainer(model=self._model,
+                                args=training_args,
+                                data_collator=data_collator,
+                                train_dataset=self._preprocessed_dataset)
         
 
 
 class ModernBertTrajPreTrained(TrajPreTrainedModel) :
+    """Class that inherits from TrajPreTrainedModel and enables the pre-training of the Roberta model.
 
-    def __init__(self, model_name : str = None, dataset = None, tokenizer = None):
-        """Class that inherits from TrajPreTrainedModel and represents a Hugging Face pre-trainer for ModernBert model.
+    See the TrajPreTrainedModel documentation for additional information.
 
-        See the TrajPreTrainedModel documentation for additional information.
-        """
+    Args:
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to pre-train the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+        tokenizer (TrajTokenizer, optional): Tokenizer used to preprocess the data before it is used for model pre-training.  
+            Defaults to None.
+    """
+
+    def __init__(self, model_name: str, dataset=None, tokenizer=None):
         super().__init__(model_name, dataset, tokenizer)
     
 
     def preprocess_data(self):
         super().preprocess_data()
 
-        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
+        # The preprocessing only consists of tokenizing the dataset
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
 
     
-    def config_model(self, num_attention_heads = 12, num_hidden_layers = 22, hidden_size = 768, intermediate_size = 1152):
+    def config_model(self, num_attention_heads=12, num_hidden_layers=22, hidden_size=768, intermediate_size=1152):
+        """Configures the architecture of the ModernBert model by instantiating a new Hugging Face model used for Masked Language Modeling.
+
+        This method also assigns to this TrajPreTrainedModel the parameters specified as arguments.
+
+        Args:
+            num_attention_heads (int, optional): Number of heads used in the MHA layers of the encoder. Defaults to 12.
+            num_hidden_layers (int, optional): Number of attention blocks in the encoder (MHA + FFN). Defaults to 12.
+            hidden_size (int, optional): Dimensionality of the encoder layers. Defaults to 768.
+            intermediate_size (int, optional): Dimension of the FFN. Defaults to 1152.
+        """
+
         super().config_model()
         
-        # Create a dictionary containing the function's parameters
+        # Create a dictionary containing the function's parameters (i.e., the model parameters)
         model_params = locals().copy()
         model_params.pop("self")
         self._model_params = model_params
@@ -332,45 +411,54 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
 
         # Create a Hugging Face model configuration instance
         config = ModernBertConfig(
-            num_attention_heads = num_attention_heads,
-            num_hidden_layers = num_hidden_layers,
-            hidden_size = hidden_size,
-            intermediate_size = intermediate_size,
+            num_attention_heads=num_attention_heads,
+            num_hidden_layers=num_hidden_layers,
+            hidden_size=hidden_size,
+            intermediate_size=intermediate_size,
             # Config the vocabulary of the model
-            max_position_embeddings = self._tokenizer.get_sequence_max_length(),
-            vocab_size = self._tokenizer.get_vocab_size(),
-            bos_token_id = tokenizer_vocab[special_tokens_map["bos_token"]],
-            cls_token_id = tokenizer_vocab[special_tokens_map["cls_token"]],
-            eos_token_id = tokenizer_vocab[special_tokens_map["eos_token"]],
-            pad_token_id = tokenizer_vocab[special_tokens_map["pad_token"]],
-            sep_token_id = tokenizer_vocab[special_tokens_map["sep_token"]],
+            max_position_embeddings=self._tokenizer.get_sequence_max_length(),
+            vocab_size=self._tokenizer.get_vocab_size(),
+            bos_token_id=tokenizer_vocab[special_tokens_map["bos_token"]],
+            cls_token_id=tokenizer_vocab[special_tokens_map["cls_token"]],
+            eos_token_id=tokenizer_vocab[special_tokens_map["eos_token"]],
+            pad_token_id=tokenizer_vocab[special_tokens_map["pad_token"]],
+            sep_token_id=tokenizer_vocab[special_tokens_map["sep_token"]],
         )
         
         # Create the PreTrainedModel instance
-        self._model = ModernBertForMaskedLM(config = config)
+        self._model = ModernBertForMaskedLM(config=config)
 
 
-    def config_training(self, use_mlflow = True, mlm_probability = 0.30, nb_epochs = 2, batch_size = 32):
+    def config_training(self, mlm_probability=0.30, nb_epochs=2, batch_size=32):
+        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
+        and creates the Hugging Face Trainer used for model training.
+
+        Args:
+            mlm_probability (float, optional): The probability with which to (randomly) mask tokens in the input. Defaults to 0.30.
+            nb_epochs (int, optional): Number of training epochs. Defaults to 2.
+            batch_size (int, optional): Size of input batches. Defaults to 32.
+        """
+        
         super().config_training()
 
         # Data Collator instance for Masked Language Modeling
-        data_collator = DataCollatorForLanguageModeling(tokenizer = self._tokenizer.get_hf_tokenizer(), mlm = True,
-                                                        mlm_probability = mlm_probability)
+        data_collator = DataCollatorForLanguageModeling(tokenizer=self._tokenizer.get_hf_tokenizer(), mlm=True,
+                                                        mlm_probability=mlm_probability)
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
-            output_dir = os.path.join(_model_checkpoints_dir, self._name),
-            overwrite_output_dir = True,
-            num_train_epochs = nb_epochs,
-            per_device_eval_batch_size = batch_size,
-            save_steps = 2000,
-            save_total_limit = 20,
-            prediction_loss_only = True,
-            report_to = "mlflow" if use_mlflow else None,
+            output_dir=os.path.join(_model_checkpoints_dir, self._name),      # Path to the directory that will contain the model training checkpoints
+            overwrite_output_dir=True,
+            num_train_epochs=nb_epochs,
+            per_device_eval_batch_size=batch_size,
+            save_steps=2000,
+            save_total_limit=20,
+            prediction_loss_only=True,
+            report_to=self._list_trackers,
         )
 
         # Create the model Trainer instance
-        self._trainer = Trainer(model = self._model,
-                                args = training_args,
-                                data_collator = data_collator,
-                                train_dataset = self._preprocessed_dataset)
+        self._trainer = Trainer(model=self._model,
+                                args=training_args,
+                                data_collator=data_collator,
+                                train_dataset=self._preprocessed_dataset)

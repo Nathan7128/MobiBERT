@@ -161,7 +161,7 @@ class TrajModel(ABC):
     @abstractmethod
     def config_training(self):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
-        and create the Hugging Face Trainer used for model training.
+        and creates the Hugging Face Trainer used for model training.
         """
 
         if self._trainer is not None:
