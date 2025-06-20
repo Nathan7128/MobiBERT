@@ -228,6 +228,13 @@ class TrajModel(ABC):
         return self._model_dir
     
 
+    def get_hf_model_path(self):
+        """Returns the path to the Hugging Face model associated with the TrajModel.
+        """
+
+        return self._hf_model_path
+    
+
     def get_traj_tokenizer(self):
         """Returns the TrajTokenizer associated with your TrajModel.
         """

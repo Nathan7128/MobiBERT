@@ -89,7 +89,7 @@ class TrajPreTrainedModel(TrajModel):
         tokenizer_dir = extra_info["tokenizer_dir"]
         # Exception if it is no longer present in the local files
         if not(os.path.exists(tokenizer_dir)):
-            raise FileNotFoundError("Error: The TrajTokenizer previously associated with this TrajModel has been deleted "
+            raise FileNotFoundError("Error: The TrajTokenizer previously associated with this TrajPreTrainedModel has been deleted "
                                   f"or moved from your local data!\nExpected path: {tokenizer_dir}")
         tokenizer = TrajTokenizer.load_from_file(tokenizer_dir=tokenizer_dir)
 
