@@ -85,6 +85,12 @@ class TrajModel(ABC):
 
     @staticmethod
     @abstractmethod
+    def get_saved_models():
+        pass
+
+
+    @staticmethod
+    @abstractmethod
     def load_from_file(model_dir: str) -> PreTrainedModel:
         """Loads and returns a TrajModel previously saved in the local data.
 
@@ -97,8 +103,7 @@ class TrajModel(ABC):
             PreTrainedModel: TrajModel instance created from the data in the specified directory "model_dir".
         """
         
-        if not(os.path.exists(model_dir)):
-            raise FileNotFoundError("Error: No TrajPreTrainedModel is stored here!")
+        pass
 
 
     @abstractmethod
@@ -160,8 +165,7 @@ class TrajModel(ABC):
 
     @abstractmethod
     def config_training(self):
-        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
-        and creates the Hugging Face Trainer used for model training.
+        """Configures the training parameters and creates the Hugging Face Trainer used for model training.
         """
 
         if self._trainer is not None:
@@ -169,10 +173,6 @@ class TrajModel(ABC):
         if self._model is None:
             raise ValueError("Error: The Model must be instantied before configuring your training!\n"
                              "Use the 'config_model' method.")
-        
-        # Preprocess the dataset before passing it to the model Trainer
-        if self._preprocessed_dataset is None:
-            self.preprocess_data()
         
     
     @abstractmethod
@@ -197,6 +197,7 @@ class TrajModel(ABC):
             raise ValueError("Error: The Hugging Face model associated with this TrajModel has already been trained!")
         if not torch.cuda.is_available():
             raise Exception("Error: Cuda is not available!")
+        torch.cuda.empty_cache()
         if self._trainer is None:
             raise ValueError("Error: You must configure the training of your model!\n"
                              "Use the 'config_training' method.")

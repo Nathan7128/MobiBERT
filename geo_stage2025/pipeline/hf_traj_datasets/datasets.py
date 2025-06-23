@@ -83,6 +83,23 @@ class HuggingFaceTrajDataset(ABC):
 
 
     @staticmethod
+    def get_saved_datasets():
+        """Returns a dictionary including the paths to the directories of all saved HuggingFaceTrajDataset.
+
+        The keys are the name of the HuggingFaceTrajDatasets, and the values are the absolute paths to their storage directories.
+        """
+
+        # List of the names of all saved HuggingFaceTrajDataset
+        dataset_names_list = [dataset_name for dataset_name in os.listdir(datasets_dir)
+                             if os.path.isdir(os.path.join(datasets_dir, dataset_name))]
+        # Dictionary that will contain the HuggingFaceTrajDataset names and the paths to their storage directories
+        directories_dict = {dataset_name: os.path.join(datasets_dir, dataset_name)
+                          for dataset_name in dataset_names_list}
+        return directories_dict
+        
+
+
+    @staticmethod
     def load_from_file(dataset_dir: str):
         """Loads and returns a HuggingFaceTrajDataset stored in your local data.
 
@@ -296,9 +313,9 @@ class HuggingFaceTrajDataset(ABC):
 
 
 class GeolifeGeoHashed(HuggingFaceTrajDataset):
-    """Class that implements a custom Hugging Face dataset associated with the Geolife open-source dataset.
+    """Class that inherits from HuggingFaceTrajDataset and implements a custom Hugging Face dataset
+    associated with the Geolife open-source dataset.
 
-    This class inherits from HuggingFaceTrajDataset.  
     Its main specificity lies in the data processing: trajectories are
     encoded using the GeoHash method.
 
@@ -338,7 +355,8 @@ class GeolifeGeoHashed(HuggingFaceTrajDataset):
 
 
 class GowallaGeoHashed(HuggingFaceTrajDataset):
-    """Class that implements a custom Hugging Face dataset associated with the Gowalla open-source dataset.
+    """Class that that inherits from HuggingFaceTrajDataset and implements a custom Hugging Face dataset
+    associated with the Gowalla open-source dataset.
 
     This class inherits from HuggingFaceTrajDataset.  
     Its main specificity lies in the data processing: trajectories are

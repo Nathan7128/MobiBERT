@@ -48,7 +48,10 @@ class TrajFineTunedModel(TrajModel):
     Similarly, the saved model parameters (the "model_params" attribute) are automatically loaded based on the specified TrajPreTrainedModel.  
 
     Moreover, this class splits the HuggingFaceTrajDataset passed as an argument into 3 datasets (train, evaluation and test)
-    for training and evaluation purposes.
+    for training and evaluation purposes.  
+    Unlike pre-trained models, it is useful to evaluate the performance of a fine-tuned model using various metrics
+    during training.  
+    These metrics are computed on the evaluation dataset.
 
     See the TrajModel documentation for additional information.
 
@@ -84,10 +87,28 @@ class TrajFineTunedModel(TrajModel):
         # List of metrics (TrajMetric instances) used for model evaluation during fine-tuning
         self._eval_metrics: list[TrajMetric] = None
 
+
+    @staticmethod
+    def get_saved_models():
+        """Returns a dictionary including the paths to the directories of all saved TrajFineTunedModel.
+
+        The keys are the name of the TrajFineTunedModel, and the values are the absolute paths to their storage directories.
+        """
+
+        # List of the names of all saved TrajFineTunedModel
+        model_names_list = [model_name for model_name in os.listdir(fine_tuned_models_dir)
+                            if os.path.isdir(os.path.join(fine_tuned_models_dir, model_name))]
+        model_names_list.remove("checkpoints")
+        # Dictionary that will contain the TrajFineTunedModel names and the paths to their storage directories
+        directories_dict = {model_name: os.path.join(fine_tuned_models_dir, model_name)
+                            for model_name in model_names_list}
+        return directories_dict
+
         
     @staticmethod
     def load_from_file(model_dir):
-        super().load_from_file(model_dir)
+        if not(os.path.exists(model_dir)):
+            raise FileNotFoundError("Error: No TrajFineTunedModel is stored here!")
     
         # Load the file that contains additional information
         extra_info_path = os.path.join(model_dir, extra_info_filename)
@@ -136,17 +157,18 @@ class TrajFineTunedModel(TrajModel):
     def save(self):
         super().save()
 
-        # Save the additional information related to the TrajPreTrainedModel
+        # Save the additional information related to the TrajFineTunedModel
         model_info = {
-            "name": self._name,        # Name of the TrajPreTrainedModel
+            "name": self._name,        # Name of the TrajFineTunedModel
+            "class" : self.__class__.__name__,        # Name of the class of the TrajFineTunedModel instance
             "model_params": self._model_params,        # _model_params attribute
             "dataset_dir": self._dataset.get_dir(),        # Path to the directory containing the associated HuggingFaceTrajDataset
             "tokenizer_dir": self._tokenizer.get_dir(),        # Path to the directory containing the associated TrajTokenizer
-            "pre_trained_model_dir": self._pre_trained_model.get_dir()      # Path to the directory containing the associated TrajPreTrainedModel
+            "pre_trained_model_dir": self._pre_trained_model.get_dir()      # Path to the directory containing the associated TrajFineTunedModel
         }
 
         with open(self._extra_info_path, "w") as file:
-            json.dump(obj=model_info, fp=self._extra_info_path)
+            json.dump(obj=model_info, fp=file)
 
 
     def config_model(self, pre_trained_model: TrajPreTrainedModel):
@@ -172,8 +194,8 @@ class TrajFineTunedModel(TrajModel):
         self._tokenizer = pre_trained_model.get_traj_tokenizer()
 
         # Instantiate the new fine-tuned Hugging Face model used for classifications task
-        self._model = AutoModelForSequenceClassification.from_pre_trained(
-            pre_trained_model_name_or_path=pre_trained_model.get_hf_model_path(),
+        self._model = AutoModelForSequenceClassification.from_pretrained(
+            pretrained_model_name_or_path=pre_trained_model.get_hf_model_path(),
             num_labels=self._dataset.get_nb_users(),      # Number of unique user IDs used as classification labels
             id2label=self._dataset.get_ids_to_labels(),       # Dictionnary that maps index to user ID
             label2id=self._dataset.get_labels_to_ids(),       # Dictionnary that maps user ID to index
@@ -186,7 +208,7 @@ class TrajFineTunedModel(TrajModel):
         super().config_training()
     
         # Exception if the dataset has not been split before configuring the model training, since
-        # this method automatically preprocesses the 3 split datasets, and not the initial "_dataset" attribute.
+        # we pass the training and evaluation subsets to the Hugging Face Trainer
         if self._train_dataset is None or self._eval_dataset is None or self._test_dataset is None:
             raise ValueError("Error: You must split your dataset into training, evaluation and test sets "
                              "before configuring the training of your TrajFineTunedModel!\n"
@@ -209,7 +231,8 @@ class TrajFineTunedModel(TrajModel):
         
         # The initial dataset must be preprocessed before being split
         if self._preprocessed_dataset is None :
-            self.preprocess_data()
+            raise ValueError("Error: You must preprocess your initial raw dataset before splitting it into training, evaluation, and test subsets!\n"
+                             "Use the 'preprocess_data' method.")
         
         splitted_dataset = self._preprocessed_dataset.train_test_split(train_size=train_size)
         self._train_dataset = splitted_dataset["train"]
@@ -217,7 +240,7 @@ class TrajFineTunedModel(TrajModel):
         new_eval_size = eval_size/(eval_size + test_size)
         splitted_test_dataset = splitted_dataset["test"].train_test_split(train_size=new_eval_size)
         self._eval_dataset = splitted_test_dataset["train"]
-        self._train_dataset = splitted_test_dataset["test"]
+        self._test_dataset = splitted_test_dataset["test"]
     
 
     def set_eval_metrics(self, list_metrics: list[TrajMetric] = None):
@@ -252,40 +275,87 @@ class TrajFineTunedModel(TrajModel):
         return compute_metrics
 
 
-    def config_mlflow(self, params_to_log : dict[str] = {}, track_loss = True, system_metrics = True):
+    def config_mlflow(self, params_to_log: dict[str] = {}, track_loss=True, system_metrics=True):
+        """Configures and creates an MLflow tracker to be used during model fine-tuning.
+
+        Before configuring the MLflow tracker, you must configure the training parameters of your model using the
+        "config_training" method.
+
+        This method instantiates an MLflowTracker object by associating it with:
+        - The name of the run displayed in the MLflow User Interface for this training
+        - The Trainer instance of your Hugging Face model
+        - The parameters to log and display in the MLflow UI
+        - The metrics (e.g., specified TrajMetrics, evaluation loss, and system performance)
+        that will be used to track model's performance during training
+
+        Args:
+            params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
+                Use the "get_model_params" method to view the model parameters. Defaults to {}.
+            track_loss (bool, optional): Whether to track the evaluation loss during model training. Defaults to True.
+            system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
+                during model training. Defaults to True.
+        """
+
         super().config_mlflow()
 
+        # Whether to track the evaluation loss, referred to as "eval_loss" by Hugging Face
         loss = "eval_loss" if track_loss else None
 
+        # List of names of all specified evaluation metrics (TrajMetric instances) to be tracked during the model's fine-tuning
+        # All the evaluation metrics are automatically prefixed with "eval_" by Hugging Face
         tracking_metrics = [loss] + ["eval_" + metric.get_name() for metric in self._eval_metrics]
         tracking_metrics = [metric for metric in tracking_metrics if metric is not None]
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
-        self._mlflow_tracker = MLflowTracker(trainer = self._trainer, params_to_log = params_to_log, tracking_metrics = tracking_metrics,
-                                             system_metrics = system_metrics, tracking_name = self._name)
-        self._mlflow_tracker.setup(experiment_name = "Fine-tuned Models", tracking_data_path = mlflow_data_dir)
+        self._mlflow_tracker = MLflowTracker(trainer=self._trainer, params_to_log=params_to_log, tracking_metrics=tracking_metrics,
+                                             system_metrics=system_metrics, tracking_name=self._name)
+        self._mlflow_tracker.setup(experiment_name="Fine-tuned Models", tracking_data_path=mlflow_data_dir)
 
         self._list_trackers.append("mlflow")
         
 
 
 class DebertaTrajFineTuned(TrajFineTunedModel):
+    """Class that inherits from TrajFineTunedModel and allows fine-tuning of a pre-trained model based on the Deberta architecture.
 
-    def __init__(self, model_name : str, dataset : HuggingFaceTrajDataset, tokenizer : TrajTokenizer):
-        super().__init__(model_name, dataset, tokenizer)
+    See the TrajFineTunedModel documentation for additional information.
+
+    Args:
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to fine-tune the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+    """
+
+    def __init__(self, model_name: str, dataset: HuggingFaceTrajDataset):
+        super().__init__(model_name, dataset)
 
 
     def preprocess_data(self):
         super().preprocess_data()
 
-        self._processed_dataset = self._tokenizer.tokenize_dataset(dataset = self._dataset.get_hf_dataset())
+        # Tokenize the initial dataset
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
 
-        labels_to_ids = self._dataset._labels_to_ids
+        labels_to_ids = self._dataset.get_labels_to_ids()
+        # Replace the "label" column, which contains the target values for classification task.
+        # Originally, this column contained user IDs. We replace them with a range of integer indices.
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate = 2e-5, nb_epochs = 8, weight_decay = 0.01, train_batch_size = 64, eval_batch_size = 16):
-        super().preprocess_data()
+    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
+        and creates the Hugging Face Trainer used for model training.
+
+        Args:
+            learning_rate (_type_, optional): The initial learning rate for Gradient descent. Defaults to 2e-5.
+            nb_epochs (int, optional): Number of training epochs. Defaults to 8.
+            weight_decay (float, optional): L2 regularization to apply to all layers except all bias and normalization layers. Defaults to 0.01.
+            train_batch_size (int, optional): The batch size per device accelerator core/CPU for training. Defaults to 64.
+            eval_batch_size (int, optional): The batch size per device accelerator core/CPU for evaluation. Defaults to 16.
+        """
+
+        super().config_training()
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(
@@ -304,10 +374,10 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
 
         # Create the model Trainer instance
         self._trainer = Trainer(
-            model = self._get_model_to_fine_tune(),
+            model = self._pre_trained_model.get_model(),
             args = training_args,
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
-            processing_class = self._tokenizer,
+            processing_class = self._tokenizer.get_hf_tokenizer(),
             compute_metrics = self._get_compute_metrics_fn() if self._eval_metrics is not None else None,
         )

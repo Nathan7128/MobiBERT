@@ -45,16 +45,11 @@ class TrajTokenizer(ABC):
     Args:
         tokenizer_name (str): Name of the tokenizer used for storage.
         dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
-        vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to None.
-        sequences_max_length (int, optional): Maximum number of tokens per sequence. Defaults to None.
     """
 
-    def __init__(self, tokenizer_name: str, dataset: HuggingFaceTrajDataset = None, vocab_size: int = None,
-                 sequences_max_length: int = None):
+    def __init__(self, tokenizer_name: str, dataset: HuggingFaceTrajDataset = None):
         if tokenizer_name is None:
             raise ValueError("Error: You must specify a name for your TrajTokenizer!")
-        elif vocab_size is None or sequences_max_length is None:
-            raise ValueError("Error: You must specify the size of the token vocabulary and the maximum length of the sequences!")
 
         # Name of the tokenizer
         self._name = tokenizer_name
@@ -70,15 +65,31 @@ class TrajTokenizer(ABC):
         # Boolean indicating whether the TrajTokenizer has been trained or not
         self._is_trained = False
 
-        # Size of the token vocabulary
-        self._vocab_size = vocab_size
-        # Maximum number of tokens per sequence
-        self._sequences_max_length = sequences_max_length
-
         # HuggingFaceTrajDataset used to train the tokenizer
         self._dataset = dataset
         # Hugging Face dataset associated with this HuggingFaceTrajDataset
         self._hf_dataset = None if dataset is None else dataset.get_hf_dataset()
+
+        # Size of the token vocabulary
+        self._vocab_size: int = None
+        # Maximum number of tokens per sequence
+        self._sequences_max_length: int = None
+
+
+    @staticmethod
+    def get_saved_tokenizers():
+        """Returns a dictionary including the paths to the directories of all saved TrajTokenizer.
+
+        The keys are the name of the TrajTokenizer, and the values are the absolute paths to their storage directories.
+        """
+
+        # List of the names of all saved TrajTokenizer
+        tokenizer_names_list = [tokenizer_name for tokenizer_name in os.listdir(tokenizers_dir)
+                                if os.path.isdir(os.path.join(tokenizers_dir, tokenizer_name))]
+        # Dictionary that will contain the TrajTokenizer names and the paths to their storage directories
+        directories_dict = {tokenizer_name: os.path.join(tokenizers_dir, tokenizer_name)
+                            for tokenizer_name in tokenizer_names_list}
+        return directories_dict
 
 
     @staticmethod
@@ -112,7 +123,7 @@ class TrajTokenizer(ABC):
         # if it exists in the local data
         dataset_dir = extra_info["dataset_dir"]
         if os.path.exists(dataset_dir):
-            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir, dataset_dir)
+            dataset = HuggingFaceTrajDataset.load_from_file(dataset_dir=dataset_dir)
         else:
             dataset = None
 
@@ -123,14 +134,13 @@ class TrajTokenizer(ABC):
         # Load the Hugging Face Tokenizer associated with the TrajTokenizer
         hf_tokenizer_path = os.path.join(tokenizer_dir, hf_tokenizer_dirname)
         hf_tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path=hf_tokenizer_path)
-        # Retrieve the token vocabulary size and the maximum token sequence length
-        vocab_size = hf_tokenizer.vocab_size
-        sequences_max_length = hf_tokenizer.model_max_length
 
         # Instantiate the new TrajTokenizer using the loaded information
-        tokenizer = tokenizer_class(tokenizer_name=extra_info["name"], dataset=dataset, vocab_size=vocab_size,
-                                    sequences_max_length=sequences_max_length)
+        tokenizer = tokenizer_class(tokenizer_name=extra_info["name"], dataset=dataset)
         tokenizer._hf_tokenizer = hf_tokenizer
+        # Retrieve the token vocabulary size and the maximum token sequence length
+        tokenizer._vocab_size = hf_tokenizer.vocab_size
+        tokenizer._sequences_max_length = hf_tokenizer.model_max_length
         # Set the "is_trained" attribute to True because every saved TrajTokenizer
         # is associated with a trained Hugging Face tokenizer
         tokenizer._is_trained = True
@@ -166,16 +176,25 @@ class TrajTokenizer(ABC):
 
 
     @abstractmethod
-    def initialize(self):
+    def initialize(self, vocab_size: int, sequences_max_length: int):
         """Creates the initial Hugging Face tokenizer before its training
         by instantiating its initial architecture and specifications.
 
         You cannot initialize a tokenizer that has been already initialized
         (if the Hugging Face tokenizer has already been instantied).
+
+        Args:
+            vocab_size (int, optional): Size of the tokenizer vocabulary.
+            sequences_max_length (int, optional): Maximum number of tokens per sequence.
         """
 
         if self._hf_tokenizer is not None:
             raise ValueError("Error: This TrajTokenizer has already been initialized!")
+
+        # Size of the token vocabulary
+        self._vocab_size = vocab_size
+        # Maximum number of tokens per sequence
+        self._sequences_max_length = sequences_max_length
         
 
     @abstractmethod
@@ -226,12 +245,20 @@ class TrajTokenizer(ABC):
         """Returns the maximum length of the tokenized sequences.
         """
 
+        if self._sequences_max_length is None:
+            raise ValueError("Error: Your TrajTokenizer is not initialized!\n"
+                             "Use the 'initialize' method.")
+
         return self._sequences_max_length
     
 
     def get_vocab_size(self):
         """Returns the size of the token vocabulary.
         """
+
+        if self._vocab_size is None:
+            raise ValueError("Error: Your TrajTokenizer is not initialized!\n"
+                             "Use the 'initialize' method.")
 
         return self._vocab_size
     
@@ -298,17 +325,14 @@ class RobertaTrajTokenizer(TrajTokenizer):
     Args:
         tokenizer_name (str, optional): Name of the tokenizer used for storage. Defaults to "roberta_tokenizer".
         dataset (HuggingFaceTrajDataset, optional): Trajectory dataset used to train the tokenizer. Defaults to None.
-        vocab_size (int, optional): Size of the tokenizer vocabulary. Defaults to 52000.
-        sequences_max_length (Maximum number of tokens per sequence, optional): _description_. Defaults to 512.
     """
 
-    def __init__(self, tokenizer_name="roberta_tokenizer", dataset=None, vocab_size=52000,
-                 sequences_max_length=512):
-        super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
+    def __init__(self, tokenizer_name="roberta_tokenizer", dataset=None):
+        super().__init__(tokenizer_name, dataset)
 
 
-    def initialize(self):
-        super().initialize()
+    def initialize(self, vocab_size=52000, sequences_max_length=512):
+        super().initialize(vocab_size=vocab_size, sequences_max_length=sequences_max_length)
         # Instantiate the initial Byte-Level Byte Pair Encoding tokenizer
         self._hf_tokenizer = ByteLevelBPETokenizer()
 
@@ -323,6 +347,9 @@ class RobertaTrajTokenizer(TrajTokenizer):
             - sep_token: "/s"
             - mask_token: "mask"
         """
+
+        super().train()
+
         init_tokenizer = self._hf_tokenizer
 
         # Train the initial tokenizer with the dataset
@@ -371,13 +398,12 @@ class DebertaTrajTokenizer(TrajTokenizer) :
         sequences_max_length (Maximum number of tokens per sequence, optional): _description_. Defaults to 512.
     """
 
-    def __init__(self, tokenizer_name = "deberta_tokenizer", dataset = None, vocab_size = 52000,
-                 sequences_max_length = 512):
-        super().__init__(tokenizer_name, dataset, vocab_size, sequences_max_length)
+    def __init__(self, tokenizer_name = "deberta_tokenizer", dataset = None):
+        super().__init__(tokenizer_name, dataset)
 
 
-    def initialize(self):
-        super().initialize()
+    def initialize(self, vocab_size=52000, sequences_max_length=512):
+        super().initialize(vocab_size=vocab_size, sequences_max_length=sequences_max_length)
         # Instantiate the initial Byte-Level Byte Pair Encoding tokenizer
         self._hf_tokenizer = ByteLevelBPETokenizer()
 
@@ -396,6 +422,9 @@ class DebertaTrajTokenizer(TrajTokenizer) :
 
         See the documentation of the TrajTokenizer.train method for additional information.
         """
+
+        super().train()
+
         init_tokenizer = self._hf_tokenizer
 
         # Train the initial tokenizer with the dataset
@@ -427,3 +456,6 @@ class DebertaTrajTokenizer(TrajTokenizer) :
             ("[SEP]", init_tokenizer.token_to_id("[SEP]")),
             ("[CLS]", init_tokenizer.token_to_id("[CLS]")),
         )
+
+        self._hf_tokenizer = tokenizer
+        self._is_trained = True

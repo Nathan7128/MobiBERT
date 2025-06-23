@@ -11,6 +11,7 @@ These models are designed to process trajectory data and should logically be fin
 import os
 os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 import json
+from abc import abstractmethod
 
 from transformers import (RobertaConfig, DebertaConfig, ModernBertConfig, RobertaForMaskedLM, DebertaForMaskedLM, ModernBertForMaskedLM,
                           DataCollatorForLanguageModeling, TrainingArguments, AutoModelForPreTraining)
@@ -40,6 +41,10 @@ class TrajPreTrainedModel(TrajModel):
 
     The pre-training technique used is the Masked Language Modeling, derived from self-supervised learning.
 
+    Moreover, no evaluation metrics are computed during model training, only the training loss.  
+    Therefore, the preprocessed dataset is not split into training, evaluation and test subsets, since the accuracy
+    of a pre-trained model does not need to be assessed before it is fine-tuned later on.
+
     See the TrajModel documentation for additional information.
 
     Args:
@@ -67,10 +72,28 @@ class TrajPreTrainedModel(TrajModel):
         # Tokenizer used to preprocess the dataset
         self._tokenizer = tokenizer
 
+
+    @staticmethod
+    def get_saved_models():
+        """Returns a dictionary including the paths to the directories of all saved TrajPreTrainedModel.
+
+        The keys are the name of the TrajPreTrainedModel, and the values are the absolute paths to their storage directories.
+        """
+
+        # List of the names of all saved TrajPreTrainedModel
+        model_names_list = [model_name for model_name in os.listdir(pre_trained_models_dir)
+                            if os.path.isdir(os.path.join(pre_trained_models_dir, model_name))]
+        model_names_list.remove("checkpoints")
+        # Dictionary that will contain the TrajPreTrainedModel names and the paths to their storage directories
+        directories_dict = {model_name: os.path.join(pre_trained_models_dir, model_name)
+                            for model_name in model_names_list}
+        return directories_dict
+
         
     @staticmethod
     def load_from_file(model_dir):
-        super().load_from_file(model_dir)
+        if not(os.path.exists(model_dir)):
+            raise FileNotFoundError("Error: No TrajPreTrainedModel is stored here!")
 
         # Load the file that contains additional information
         extra_info_path = os.path.join(model_dir, extra_info_filename)
@@ -114,13 +137,25 @@ class TrajPreTrainedModel(TrajModel):
         # Save the additional information related to the TrajPreTrainedModel
         model_info = {
             "name": self._name,        # Name of the TrajPreTrainedModel
+            "class" : self.__class__.__name__,        # Name of the class of the TrajPreTrainedModel instance
             "model_params": self._model_params,        # _model_params attribute
             "dataset_dir": self._dataset.get_dir(),        # Path to the directory containing the associated HuggingFaceTrajDataset
             "tokenizer_dir": self._tokenizer.get_dir(),        # Path to the directory containing the associated TrajTokenizer
         }
 
         with open(self._extra_info_path, "w") as file:
-            json.dump(obj=model_info, fp=self._extra_info_path)
+            json.dump(obj=model_info, fp=file)
+
+
+    @abstractmethod
+    def config_training(self):
+        super().config_training()
+    
+        # The entire initial dataset is used to pre-train the model, since it must be
+        # preprocessed before being passed to the Hugging Face Trainer
+        if self._preprocessed_dataset is None:
+            raise ValueError("Error: You must preprocess the initial dataset before configuring your model's training!\n"
+                             "Use the 'preprocess_data' method.")
 
 
     def config_mlflow(self, params_to_log: dict[str] = {}, track_loss=True, system_metrics=True):
@@ -133,12 +168,13 @@ class TrajPreTrainedModel(TrajModel):
         - The name of the run displayed in the MLflow User Interface for this training
         - The Trainer instance of your Hugging Face model
         - The parameters to log and display in the MLflow UI
-        - The metrics (training loss and system performance) that will be used to track model performance during its training
+        - The metrics (e.g., training loss and system performance) that will be used to track model"s
+        performance during training
 
         Args:
             params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
                 Use the "get_model_params" method to view the model parameters. Defaults to {}.
-            track_loss (bool, optional): Whether to track the loss during model training. Defaults to True.
+            track_loss (bool, optional): Whether to track the training loss during model training. Defaults to True.
             system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
                 during model training. Defaults to True.
         """
@@ -181,6 +217,7 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
 
         # The preprocessing only consists of tokenizing the dataset
         self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
+        self._preprocessed_dataset = self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
 
 
     def config_model(self, num_attention_heads=12, num_hidden_layers=12, hidden_size=768, intermediate_size=3072):
@@ -200,6 +237,7 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         # Create a dictionary containing the function's parameters (i.e., the model parameters)
         model_params = locals().copy()
         model_params.pop("self")
+        model_params.pop("__class__")
         self._model_params = model_params
 
         # Get the attributes of the tokenizer
@@ -281,6 +319,7 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
 
         # The preprocessing only consists of tokenizing the dataset
         self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
+        self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
 
 
     def config_model(self, num_attention_heads=12, num_hidden_layers=12, hidden_size=768, intermediate_size=3072):
@@ -300,6 +339,7 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
         # Create a dictionary containing the function's parameters (i.e., the model parameters)
         model_params = locals().copy()
         model_params.pop("self")
+        model_params.pop("__class__")
         self._model_params = model_params
 
         # Get the attributes of the tokenizer
@@ -384,6 +424,7 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
 
         # The preprocessing only consists of tokenizing the dataset
         self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
+        self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
 
     
     def config_model(self, num_attention_heads=12, num_hidden_layers=22, hidden_size=768, intermediate_size=1152):
@@ -403,6 +444,7 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
         # Create a dictionary containing the function's parameters (i.e., the model parameters)
         model_params = locals().copy()
         model_params.pop("self")
+        model_params.pop("__class__")
         self._model_params = model_params
 
         # Get the attributes of the tokenizer
