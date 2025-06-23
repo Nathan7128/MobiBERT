@@ -65,9 +65,6 @@ class TrajPreTrainedModel(TrajModel):
         self._hf_model_path : str = os.path.join(self._model_dir, hf_model_dirname)
         # Path to the JSON file containing additional information about the TrajPreTrainedModel
         self._extra_info_path = os.path.join(self._model_dir, extra_info_filename)
-
-        # Dictionary containing the key model parameters (only those configurable by the user)
-        self._model_params : dict[str] = None
         
         # Tokenizer used to preprocess the dataset
         self._tokenizer = tokenizer
@@ -235,10 +232,10 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         super().config_model()
 
         # Create a dictionary containing the function's parameters (i.e., the model parameters)
-        model_params = locals().copy()
-        model_params.pop("self")
-        model_params.pop("__class__")
-        self._model_params = model_params
+        model_params = {param_name: param_value for param_name, param_value in locals().copy().items()
+                        if param_name not in ["self", "__class__"]} # "self" and "__class__" are automatically included in the locals().copy() dictionary
+        # Add this dictionary to the main model parameters dictionary
+        self._model_params.update(model_params)
 
         # Get the attributes of the tokenizer
         tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
@@ -258,8 +255,10 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
 
         # Create the PreTrainedModel instance
         self._model = DebertaForMaskedLM(config=config)
-
+        # Add the number of model architecture parameters to _model_params
+        self._model_params["num_params"] = self._model.num_parameters()
     
+
     def config_training(self, mlm_probability=0.15, nb_epochs=2, batch_size=32):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
@@ -337,10 +336,10 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
         super().config_model()
 
         # Create a dictionary containing the function's parameters (i.e., the model parameters)
-        model_params = locals().copy()
-        model_params.pop("self")
-        model_params.pop("__class__")
-        self._model_params = model_params
+        model_params = {param_name: param_value for param_name, param_value in locals().copy().items()
+                        if param_name not in ["self", "__class__"]} # "self" and "__class__" are automatically included in the locals().copy() dictionary
+        # Add this dictionary to the main model parameters dictionary
+        self._model_params.update(model_params)
 
         # Get the attributes of the tokenizer
         tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
@@ -362,6 +361,8 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
         
         # Create the PreTrainedModel instance
         self._model = RobertaForMaskedLM(config=config)
+        # Add the number of model architecture parameters to _model_params
+        self._model_params["num_params"] = self._model.num_parameters()
 
     
     def config_training(self, mlm_probability=0.15, nb_epochs=2, batch_size=32):
@@ -442,10 +443,10 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
         super().config_model()
         
         # Create a dictionary containing the function's parameters (i.e., the model parameters)
-        model_params = locals().copy()
-        model_params.pop("self")
-        model_params.pop("__class__")
-        self._model_params = model_params
+        model_params = {param_name: param_value for param_name, param_value in locals().copy().items()
+                        if param_name not in ["self", "__class__"]} # "self" and "__class__" are automatically included in the locals().copy() dictionary
+        # Add this dictionary to the main model parameters dictionary
+        self._model_params.update(model_params)
 
         # Get the attributes of the tokenizer
         tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
@@ -469,6 +470,8 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
         
         # Create the PreTrainedModel instance
         self._model = ModernBertForMaskedLM(config=config)
+        # Add the number of model architecture parameters to _model_params
+        self._model_params["num_params"] = self._model.num_parameters()
 
 
     def config_training(self, mlm_probability=0.30, nb_epochs=2, batch_size=32):

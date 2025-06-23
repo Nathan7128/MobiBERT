@@ -356,6 +356,154 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
         """
 
         super().config_training()
+
+        # Add the specified learning rate to the main model parameters dictionary
+        self._model_params["learning_rate"] = learning_rate
+        
+        # Configure the traning arguments used to create the Trainer instance
+        training_args = TrainingArguments(
+            output_dir = os.path.join(_model_checkpoints_path, self._name),
+            learning_rate = learning_rate,
+            per_device_train_batch_size = train_batch_size,
+            per_device_eval_batch_size = eval_batch_size,
+            num_train_epochs = nb_epochs,
+            weight_decay = weight_decay,
+            eval_strategy = "steps",
+            eval_steps = 20,
+            save_strategy = "steps",
+            load_best_model_at_end = True,
+            report_to = self._list_trackers,
+        )
+
+        # Create the model Trainer instance
+        self._trainer = Trainer(
+            model = self._pre_trained_model.get_model(),
+            args = training_args,
+            train_dataset = self._train_dataset,
+            eval_dataset = self._eval_dataset,
+            processing_class = self._tokenizer.get_hf_tokenizer(),
+            compute_metrics = self._get_compute_metrics_fn() if self._eval_metrics is not None else None,
+        )
+
+
+
+class RobertaTrajFineTuned(TrajFineTunedModel):
+    """Class that inherits from TrajFineTunedModel and allows fine-tuning of a pre-trained model based on the Roberta architecture.
+
+    See the TrajFineTunedModel documentation for additional information.
+
+    Args:
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to fine-tune the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+    """
+
+    def __init__(self, model_name: str, dataset: HuggingFaceTrajDataset):
+        super().__init__(model_name, dataset)
+
+
+    def preprocess_data(self):
+        super().preprocess_data()
+
+        # Tokenize the initial dataset
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
+
+        labels_to_ids = self._dataset.get_labels_to_ids()
+        # Replace the "label" column, which contains the target values for classification task.
+        # Originally, this column contained user IDs. We replace them with a range of integer indices.
+        self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
+        
+
+    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
+        and creates the Hugging Face Trainer used for model training.
+
+        Args:
+            learning_rate (_type_, optional): The initial learning rate for Gradient descent. Defaults to 2e-5.
+            nb_epochs (int, optional): Number of training epochs. Defaults to 8.
+            weight_decay (float, optional): L2 regularization to apply to all layers except all bias and normalization layers. Defaults to 0.01.
+            train_batch_size (int, optional): The batch size per device accelerator core/CPU for training. Defaults to 64.
+            eval_batch_size (int, optional): The batch size per device accelerator core/CPU for evaluation. Defaults to 16.
+        """
+
+        super().config_training()
+
+        # Add the specified learning rate to the main model parameters dictionary
+        self._model_params["learning_rate"] = learning_rate
+        
+        # Configure the traning arguments used to create the Trainer instance
+        training_args = TrainingArguments(
+            output_dir = os.path.join(_model_checkpoints_path, self._name),
+            learning_rate = learning_rate,
+            per_device_train_batch_size = train_batch_size,
+            per_device_eval_batch_size = eval_batch_size,
+            num_train_epochs = nb_epochs,
+            weight_decay = weight_decay,
+            eval_strategy = "steps",
+            eval_steps = 20,
+            save_strategy = "steps",
+            load_best_model_at_end = True,
+            fp16 = True,
+            report_to = self._list_trackers,
+        )
+
+        # Create the model Trainer instance
+        self._trainer = Trainer(
+            model = self._pre_trained_model.get_model(),
+            args = training_args,
+            train_dataset = self._train_dataset,
+            eval_dataset = self._eval_dataset,
+            processing_class = self._tokenizer.get_hf_tokenizer(),
+            compute_metrics = self._get_compute_metrics_fn() if self._eval_metrics is not None else None,
+        )
+
+
+
+class ModernBertTrajFineTuned(TrajFineTunedModel):
+    """Class that inherits from TrajFineTunedModel and allows fine-tuning of a pre-trained model based on the ModernBERT architecture.
+
+    See the TrajFineTunedModel documentation for additional information.
+
+    Args:
+        model_name (str): Name used to store the model in the library's local data storage.
+        dataset (HuggingFaceTrajDataset, optional): Dataset used to fine-tune the model.  
+            The input data should not be preprocessed (padded, truncated, etc.).  
+            It must include at least a "text" column containing the text sequences used for training. Defaults to None.
+    """
+
+    def __init__(self, model_name: str, dataset: HuggingFaceTrajDataset):
+        super().__init__(model_name, dataset)
+
+
+    def preprocess_data(self):
+        super().preprocess_data()
+
+        # Tokenize the initial dataset
+        self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
+
+        labels_to_ids = self._dataset.get_labels_to_ids()
+        # Replace the "label" column, which contains the target values for classification task.
+        # Originally, this column contained user IDs. We replace them with a range of integer indices.
+        self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
+        
+
+    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
+        and creates the Hugging Face Trainer used for model training.
+
+        Args:
+            learning_rate (_type_, optional): The initial learning rate for Gradient descent. Defaults to 2e-5.
+            nb_epochs (int, optional): Number of training epochs. Defaults to 8.
+            weight_decay (float, optional): L2 regularization to apply to all layers except all bias and normalization layers. Defaults to 0.01.
+            train_batch_size (int, optional): The batch size per device accelerator core/CPU for training. Defaults to 64.
+            eval_batch_size (int, optional): The batch size per device accelerator core/CPU for evaluation. Defaults to 16.
+        """
+
+        super().config_training()
+
+        # Add the specified learning rate to the main model parameters dictionary
+        self._model_params["learning_rate"] = learning_rate
         
         # Configure the traning arguments used to create the Trainer instance
         training_args = TrainingArguments(

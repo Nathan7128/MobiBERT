@@ -62,8 +62,8 @@ class TrajModel(ABC):
 
         # Hugging Face model
         self._model: PreTrainedModel = None
-        # Dictionary containing the key model parameters (only those configurable by the user)
-        self._model_params: dict[str] = None
+        # Dictionary containing the main model parameters (selected by the developer)
+        self._model_params: dict[str] = {}
         # Hugging Face Trainer used for model training
         self._trainer: Trainer = None
         # Boolean indicating whether the TrajModel has been trained or not
@@ -256,22 +256,22 @@ class TrajModel(ABC):
         return self._model
     
 
-    def get_model_params(self, choice: Literal["Configured", "All"] = "Configured") :
-        """Returns a dictionary with either the configured model parameters or all avalaible model parameters.
+    def get_model_params(self, choice: Literal["Main", "All"] = "Main") :
+        """Returns a dictionary with either the main model parameters or all avalaible model parameters.
 
         Args:
-            choice (str, optional): If "Configured", returns only the parameters of the
-                model specified within the `config_model` function.  
+            choice (str, optional): If "Main", returns only the main parameters of the
+                model.  
                 If "All" is specified, returns all available model parameters
                 using the Hugging Face PreTrainedModel's `config` attribute.  
-                Defaults to "Configured".
+                Defaults to "Main".
         """
 
         if self._model_params is None :
             raise ValueError("Error: your model is not configured!\n"
                              "Use the 'config_model' method.")
         
-        if choice == "Configured":
+        if choice == "Main":
             return self._model_params
         
         elif choice == "All":
