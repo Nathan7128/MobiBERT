@@ -8,7 +8,6 @@ These models are implemented to process trajectory data.
 # External libraries
 
 import os
-os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 import json
 from abc import abstractmethod
 
@@ -307,11 +306,12 @@ class TrajFineTunedModel(TrajModel):
         tracking_metrics = [metric for metric in tracking_metrics if metric is not None]
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
-        self._mlflow_tracker = MLflowTracker(trainer=self._trainer, params_to_log=params_to_log, tracking_metrics=tracking_metrics,
-                                             system_metrics=system_metrics, tracking_name=self._name)
-        self._mlflow_tracker.setup(experiment_name="Fine-tuned Models", tracking_data_path=mlflow_data_dir)
+        mlflow_tracker = MLflowTracker(tracking_name=self._name, experiment_name="Fine-tuned Models")
+        mlflow_tracker.setup(trainer=self._trainer, params_to_log=params_to_log, system_metrics=system_metrics,
+                             tracking_metrics=[loss])
+        self._mlflow_tracker = mlflow_tracker
 
-        self._list_trackers.append("mlflow")
+        self._configured_tracker = "mlflow"
         
 
 
@@ -372,7 +372,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
             eval_steps = 20,
             save_strategy = "steps",
             load_best_model_at_end = True,
-            report_to = self._list_trackers,
+            report_to=self._configured_tracker,
         )
 
         # Create the model Trainer instance
@@ -445,7 +445,7 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
             save_strategy = "steps",
             load_best_model_at_end = True,
             fp16 = True,
-            report_to = self._list_trackers,
+            report_to=self._configured_tracker,
         )
 
         # Create the model Trainer instance
@@ -517,7 +517,7 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
             eval_steps = 20,
             save_strategy = "steps",
             load_best_model_at_end = True,
-            report_to = self._list_trackers,
+            report_to=self._configured_tracker,
         )
 
         # Create the model Trainer instance

@@ -20,6 +20,13 @@ from transformers.integrations.integration_utils import MLflowCallback
 from transformers.utils import logging, ENV_VARS_TRUE_VALUES
 from transformers.trainer import Trainer
 
+# Internal libraries
+
+import sys
+sys.path.append("geo_stage2025")
+
+from pipeline.utils import mlflow_data_dir
+
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 def _is_port_available(host = "127.0.0.1", port = 8080):
@@ -31,7 +38,6 @@ def _is_port_available(host = "127.0.0.1", port = 8080):
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex((host, port)) != 0
-
 
 
 def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
@@ -67,12 +73,10 @@ def kill_mlflow_ui(host = "127.0.0.1", port = "8080") :
     print("MLflow UI has been stopped.\n")
 
 
-
-def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8080"):
+def run_mlflow_ui(host = "127.0.0.1", port = "8080"):
     """Launch the MLflow UI on a local adress.
 
     Args:
-        tracking_data_path (str, optional): Local MLflow data directory where tracking data is stored. Defaults to None.
         host (str, optional): Host address to launch the MLflow UI. Defaults to "127.0.0.1".
         port (str, optional): Port number to launch the MLflow UI. Defaults to "8080".
     """
@@ -87,7 +91,7 @@ def run_mlflow_ui(tracking_data_path : str = None, host = "127.0.0.1", port = "8
         "mlflow", "server",
         "--host", host,
         "--port", port,
-        "--backend-store-uri", f"file:/{tracking_data_path}"
+        "--backend-store-uri", f"file:/{mlflow_data_dir}"
     ])
     print(f"PLEASE ACCESS THE MLFLOW UI AT: http://{host}:{port}\n")
 
@@ -190,12 +194,25 @@ class CustomMLflowCallbacks(MLflowCallback) :
 
 
 
-class MLflowTracker() :
+class MLflowTracker(): 
     """Class that allows tracking of model training with the MLflow UI.
 
-    Each MLflowTracker instance is associated with a Hugging Face Trainer (for a PreTrainedModel), and must be set up
-    before starting the model training.  
-    The MLflow tracking data is stored in a local folder, which must be specified using the "setup" method.
+    A MLflowTracker is necessary associated with a TrajModel and particularly with its Hugging Face Trainer.  
+    In fact, if MLflow is used to tracker the model's training, this Trainer must be updated to allow this tracking.  
+
+    To use this class, you must firstly create a MLflowTracker by specifying the name and the experiment associated
+    with the tracking of the training of your model.  
+    After that, you must set up this MLflowTracker by assigning it a Hugging Face Trainer, who must me adapted to MLflow,
+    and additional information for the tracking like the parameters to log in the UI, the metrics evaluating the model during
+    training to log, etc.  
+    Then, you will be ready to start the training of your model using the "train" method.
+
+    The MLflow UI may be divided in several "experiments" (e.g., Pre-trained models, fine-tuned models, etc.).  
+    Each experiment contains several "runs", which correspond to model training trackings.  
+    A tracking is composed of several sections, like:
+    - Its details (date of creation, duration, etc.)
+    - A list of parameters specified by the user and generally specifics to the model
+    - The evolution of different metrics evaluated along with the model training
 
     Args:
         trainer (Trainer): Hugging Face model Trainer.
@@ -205,41 +222,37 @@ class MLflowTracker() :
         tracking_name (str, optional): Name of the run as displayed in the MLflow experiment. Defaults to None.
     """
 
-    def __init__(self, trainer : Trainer, params_to_log : dict[str], tracking_metrics : list[str],
-                 system_metrics = True, tracking_name : str = None):
-        self._trainer = trainer
-        self._model_params = params_to_log
-        self._tracking_metrics = tracking_metrics
-        self._callback = CustomMLflowCallbacks(params_to_log = params_to_log, tracking_metrics = tracking_metrics)
-        self._system_metrics = system_metrics
+    def __init__(self, tracking_name: str, experiment_name: str):
         self._tracking_name = tracking_name
-        # Path to the directory containing the MLflow tracking data
-        self._tracking_data_path = None
+        self._experiment_name = experiment_name
+        self._trainer: Trainer = None
+        self._system_metrics: bool = None
 
 
-    def setup(self, experiment_name : str, tracking_data_path : str) :
+    def setup(self, trainer: Trainer, params_to_log: dict[str] = {}, system_metrics=True, tracking_metrics: list[str] = []) :
         """Set up the MLflowTracker by specifying the local MLflow tracking data directory, the host and port used
         to serve the local tracking server, and by defining the experiment associated with this run.
 
         Args:
             experiment_name (str): Name of the experiment associated with this run.
-            tracking_data_path (str): Directory where the local MLflow tracking data is stored.
         """
-        self._tracking_data_path = tracking_data_path
-
-        self._trainer.remove_callback(MLflowCallback)
-        self._trainer.add_callback(self._callback)
-
-        mlflow.set_tracking_uri(uri = f"file:/{self._tracking_data_path}")
-
-        mlflow.set_experiment(experiment_name = experiment_name)
+        self._system_metrics = system_metrics
+        callback = CustomMLflowCallbacks(params_to_log=params_to_log, tracking_metrics=tracking_metrics)
+        trainer.remove_callback(MLflowCallback)
+        trainer.add_callback(callback)
+        self._trainer = trainer
 
 
     def train(self) :
         """Train the model while tracking it with the MLflow UI.
         """
-        if (self._tracking_data_path is None):
-            raise ValueError('Error : MLflow tracking is not set up, please call the "setup" method !')
+        if self._trainer is None:
+            raise ValueError("Error : MLflow tracking is not set up for this model!\n"
+                             "Use the 'setup' method!")
+        
+        mlflow.set_tracking_uri(uri = f"file:/{mlflow_data_dir}")
+
+        mlflow.set_experiment(experiment_name = self._experiment_name)
 
         with mlflow.start_run(run_name = self._tracking_name, log_system_metrics = self._system_metrics) :
             training = self._trainer.train()

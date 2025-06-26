@@ -9,7 +9,6 @@ These models are designed to process trajectory data and should logically be fin
 # External libraries
 
 import os
-os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 import json
 from abc import abstractmethod
 
@@ -26,7 +25,7 @@ from pipeline.utils import mlflow_data_dir, get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.traj_models.traj_mlflow import MLflowTracker
-from pipeline.traj_models.utils import pre_trained_models_dir, hf_model_dirname, extra_info_filename
+from pipeline.traj_models.utils import pre_trained_models_dir, hf_model_dirname, extra_info_filename, update_special_tokens_ids
 from pipeline.traj_models.traj_model import TrajModel
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
@@ -182,12 +181,12 @@ class TrajPreTrainedModel(TrajModel):
         loss = "loss" if track_loss else None
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
-        self._mlflow_tracker = MLflowTracker(trainer=self._trainer, params_to_log=params_to_log, tracking_metrics=[loss],
-                                             system_metrics=system_metrics, tracking_name=self._name)
-        self._mlflow_tracker.setup(experiment_name="Pre-trained Models", tracking_data_path=mlflow_data_dir)
+        mlflow_tracker = MLflowTracker(tracking_name=self._name, experiment_name="Pre-trained Models")
+        mlflow_tracker.setup(trainer=self._trainer, params_to_log=params_to_log, system_metrics=system_metrics,
+                             tracking_metrics=[loss])
+        self._mlflow_tracker = mlflow_tracker
 
-        # Update the list of available Trackers since MLflow is now configured
-        self._list_trackers.append("mlflow")
+        self._configured_tracker = "mlflow"
 
 
 
@@ -237,22 +236,18 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         # Add this dictionary to the main model parameters dictionary
         self._model_params.update(model_params)
 
-        # Get the attributes of the tokenizer
-        tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
-        special_tokens_map = self._tokenizer.get_hf_tokenizer().special_tokens_map
-
         # Create a Hugging Face model configuration instance
         config = DebertaConfig(
             num_attention_heads=num_attention_heads,
             num_hidden_layers=num_hidden_layers,
             hidden_size=hidden_size,
             intermediate_size=intermediate_size,
-            # Config the vocabulary of the model
-            max_position_embeddings=self._tokenizer.get_sequence_max_length(),
+            max_position_embeddings=self._tokenizer.get_max_position_embeddings(),
             vocab_size=self._tokenizer.get_vocab_size(),
-            pad_token_id=tokenizer_vocab[special_tokens_map["pad_token"]],
         )
-
+        # Update special token IDs
+        config = update_special_tokens_ids(tokenizer=self._tokenizer, config=config)
+        
         # Create the PreTrainedModel instance
         self._model = DebertaForMaskedLM(config=config)
         # Add the number of model architecture parameters to _model_params
@@ -280,11 +275,11 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
             output_dir=os.path.join(_model_checkpoints_dir, self._name),      # Path to the directory that will contain the model training checkpoints
             overwrite_output_dir=True,
             num_train_epochs=nb_epochs,
-            per_device_eval_batch_size=batch_size,
+            per_device_train_batch_size=batch_size,
             save_steps=2000,
             save_total_limit=20,
             prediction_loss_only=True,
-            report_to=self._list_trackers,
+            report_to=self._configured_tracker,
         )
 
         # Create the model Trainer instance
@@ -318,7 +313,7 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
 
         # The preprocessing only consists of tokenizing the dataset
         self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
-        self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
+        self._preprocessed_dataset = self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
 
 
     def config_model(self, num_attention_heads=12, num_hidden_layers=12, hidden_size=768, intermediate_size=3072):
@@ -341,24 +336,18 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
         # Add this dictionary to the main model parameters dictionary
         self._model_params.update(model_params)
 
-        # Get the attributes of the tokenizer
-        tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
-        special_tokens_map = self._tokenizer.get_hf_tokenizer().special_tokens_map
-
         # Create a Hugging Face model configuration instance
         config = RobertaConfig(
             num_attention_heads=num_attention_heads,
             num_hidden_layers=num_hidden_layers,
             hidden_size=hidden_size,
             intermediate_size=intermediate_size,
-            # Config the vocabulary of the model
-            max_position_embeddings=self._tokenizer.get_sequence_max_length(),
+            max_position_embeddings=self._tokenizer.get_max_position_embeddings(),
             vocab_size=self._tokenizer.get_vocab_size(),
-            bos_token_id=tokenizer_vocab[special_tokens_map["bos_token"]],
-            eos_token_id=tokenizer_vocab[special_tokens_map["eos_token"]],
-            pad_token_id=tokenizer_vocab[special_tokens_map["pad_token"]],
         )
-        
+        # Update special token IDs
+        config = update_special_tokens_ids(tokenizer=self._tokenizer, config=config)
+
         # Create the PreTrainedModel instance
         self._model = RobertaForMaskedLM(config=config)
         # Add the number of model architecture parameters to _model_params
@@ -386,12 +375,12 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
             output_dir=os.path.join(_model_checkpoints_dir, self._name),      # Path to the directory that will contain the model training checkpoints
             overwrite_output_dir=True,
             num_train_epochs=nb_epochs,
-            per_device_eval_batch_size=batch_size,
+            per_device_train_batch_size=batch_size,
             save_steps=2000,
             save_total_limit=20,
             prediction_loss_only=True,
             fp16=True,
-            report_to=self._list_trackers,
+            report_to=self._configured_tracker,
         )
 
         # Create the model Trainer instance
@@ -399,7 +388,7 @@ class RobertaTrajPreTrained(TrajPreTrainedModel):
                                 args=training_args,
                                 data_collator=data_collator,
                                 train_dataset=self._preprocessed_dataset)
-        
+                
 
 
 class ModernBertTrajPreTrained(TrajPreTrainedModel) :
@@ -425,7 +414,7 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
 
         # The preprocessing only consists of tokenizing the dataset
         self._preprocessed_dataset = self._tokenizer.tokenize_dataset(dataset=self._dataset.get_hf_dataset())
-        self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
+        self._preprocessed_dataset = self._preprocessed_dataset.remove_columns(column_names=["text", "label", "timestamps"])
 
     
     def config_model(self, num_attention_heads=12, num_hidden_layers=22, hidden_size=768, intermediate_size=1152):
@@ -448,25 +437,17 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
         # Add this dictionary to the main model parameters dictionary
         self._model_params.update(model_params)
 
-        # Get the attributes of the tokenizer
-        tokenizer_vocab = self._tokenizer.get_hf_tokenizer().get_vocab()
-        special_tokens_map = self._tokenizer.get_hf_tokenizer().special_tokens_map
-
         # Create a Hugging Face model configuration instance
         config = ModernBertConfig(
             num_attention_heads=num_attention_heads,
             num_hidden_layers=num_hidden_layers,
             hidden_size=hidden_size,
             intermediate_size=intermediate_size,
-            # Config the vocabulary of the model
-            max_position_embeddings=self._tokenizer.get_sequence_max_length(),
+            max_position_embeddings=self._tokenizer.get_max_position_embeddings(),
             vocab_size=self._tokenizer.get_vocab_size(),
-            bos_token_id=tokenizer_vocab[special_tokens_map["bos_token"]],
-            cls_token_id=tokenizer_vocab[special_tokens_map["cls_token"]],
-            eos_token_id=tokenizer_vocab[special_tokens_map["eos_token"]],
-            pad_token_id=tokenizer_vocab[special_tokens_map["pad_token"]],
-            sep_token_id=tokenizer_vocab[special_tokens_map["sep_token"]],
         )
+        # Update special token IDs
+        config = update_special_tokens_ids(tokenizer=self._tokenizer, config=config)
         
         # Create the PreTrainedModel instance
         self._model = ModernBertForMaskedLM(config=config)
@@ -495,11 +476,11 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
             output_dir=os.path.join(_model_checkpoints_dir, self._name),      # Path to the directory that will contain the model training checkpoints
             overwrite_output_dir=True,
             num_train_epochs=nb_epochs,
-            per_device_eval_batch_size=batch_size,
+            per_device_train_batch_size=batch_size,
             save_steps=2000,
             save_total_limit=20,
             prediction_loss_only=True,
-            report_to=self._list_trackers,
+            report_to=self._configured_tracker,
         )
 
         # Create the model Trainer instance

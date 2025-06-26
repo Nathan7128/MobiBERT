@@ -15,6 +15,7 @@ the models/subclasses (e.g., model saving, model name retrieval, etc.)
 from abc import ABC, abstractmethod
 from typing import Literal
 import os
+os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
 
 from datasets import Dataset
 from transformers import PreTrainedModel
@@ -79,8 +80,9 @@ class TrajModel(ABC):
 
         # MLflowTracker instance, used to track model training
         self._mlflow_tracker: MLflowTracker = None
-        # List containing all the model training Tracker configured
-        self._list_trackers: list[str] = []
+        # Name of the configured tracker (if one is configured) which will be specified in the
+        # Hugging Face TrainingArguments to enable the tracking of the model's training
+        self._configured_tracker: str = None
 
 
     @staticmethod
@@ -177,8 +179,8 @@ class TrajModel(ABC):
     
     @abstractmethod
     def config_mlflow(self):
-        if self._mlflow_tracker is not None:
-            raise ValueError("Error: The MLflow Tracker associated with this TrajModel is already configured!")
+        if self._configured_tracker is not None:
+            raise ValueError(f"Error: A Tracker has already been configured ({self._configured_tracker}) for the training of this model!")
         if self._trainer is None:
             raise ValueError("Error: You must configure the training of your model before configuring MLflow!\n"
                              "Use the 'config_training' method.")
@@ -197,13 +199,13 @@ class TrajModel(ABC):
             raise ValueError("Error: The Hugging Face model associated with this TrajModel has already been trained!")
         if not torch.cuda.is_available():
             raise Exception("Error: Cuda is not available!")
-        torch.cuda.empty_cache()
         if self._trainer is None:
             raise ValueError("Error: You must configure the training of your model!\n"
                              "Use the 'config_training' method.")
+        torch.cuda.empty_cache()
 
         # MLflow tracking
-        if "mlflow" in self._list_trackers:
+        if self._configured_tracker == "mlflow":
             self._mlflow_tracker.train()
 
         # No tracking

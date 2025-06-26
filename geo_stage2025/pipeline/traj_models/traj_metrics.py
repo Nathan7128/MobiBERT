@@ -1,5 +1,6 @@
 """
-
+This Python module contains the implementation of the TrajMetric class and its subclasses, i.e., all the specific metrics used to evaluate
+the trajectory models (e.g., accuracy, macro F1 score, etc.).
 """
 
 # --------------------------------------------------------- LIBRARY IMPORTS -----------------------------------------------------------------------------------------------------------------------
@@ -12,7 +13,6 @@ import numpy as np
 from transformers.trainer_utils import EvalPrediction
 import evaluate
 
-
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
 accuracy_metric = evaluate.load("accuracy")
@@ -23,75 +23,123 @@ recall_metric = evaluate.load("recall")
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class TrajMetric(ABC) :
-    def __init__(self, metric_name : str):
+    """Base class for all specific metrics implemented (e.g., accuracy, macro F1 score, recall, etc.).
+
+    Each metric is defined by its name (the "_name" attribute) and a function used to compute its value based on a
+    model prediction (the "compute" method).
+
+    This model prediction must be a Hugging Face EvalPrediction object, composed of predicted logits and true targets (labels)
+    for the corresponding prediction.
+
+    Args:
+        metric_name (str): Name of the metric.
+    """
+
+    def __init__(self, metric_name: str):
         self._name = metric_name
 
 
-    def get_name(self) :
+    def get_name(self):
         return self._name
 
 
     @abstractmethod
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction):
+        """Computes the value of the correponding metric based on a model prediction (an EvalPrediction object).
+
+        Args:
+            eval_pred (EvalPrediction): Prediction of a Hugging Face model for given inputs.  
+                Each EvalPrediction object (for a classification task) consists of predicted logits
+                and the true targets (labels) for the corresponding prediction.
+        """
         pass
 
 
 
 class TrajAccuracy(TrajMetric):
+    """Class that inherits from TrajMetric and defines the accuracy metric.
+
+    See the TrajMetric documentation for more information.
+    """
+
     def __init__(self):
         super().__init__("Accuracy")
 
 
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction):
         logits_pred, labels = eval_pred
-        predictions = np.argmax(logits_pred, axis = -1)
-        return accuracy_metric.compute(predictions = predictions, references = labels)["accuracy"]
+        predictions = np.argmax(logits_pred, axis=-1)
+        return accuracy_metric.compute(predictions=predictions, references=labels)["accuracy"]
     
 
 
 class TrajF1(TrajMetric):
+    """Class that inherits from TrajMetric and defines the macro F1 score metric.
+
+    See the TrajMetric documentation for more information.
+    """
+
     def __init__(self):
         super().__init__("F1")
 
     
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction) :
         logits_pred, labels = eval_pred
-        predictions = np.argmax(logits_pred, axis = -1)
-        return f1_metric.compute(predictions = predictions, references = labels, average = "weighted")["f1"]
+        predictions = np.argmax(logits_pred, axis=-1)
+        return f1_metric.compute(predictions=predictions, references=labels, average="weighted")["f1"]
     
 
 
 class TrajPrecision(TrajMetric):
+    """Class that inherits from TrajMetric and defines the precision metric.
+
+    See the TrajMetric documentation for more information.
+    """
+
     def __init__(self):
         super().__init__("Precision")
 
     
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction):
         logits_pred, labels = eval_pred
-        predictions = np.argmax(logits_pred, axis = -1)
-        return precision_metric.compute(predictions = predictions, references = labels, average = "weighted")["precision"]
+        predictions = np.argmax(logits_pred, axis=-1)
+        return precision_metric.compute(predictions=predictions, references=labels, average="weighted")["precision"]
     
 
 
 class TrajRecall(TrajMetric):
+    """Class that inherits from TrajMetric and defines the recall metric.
+
+    See the TrajMetric documentation for more information.
+    """
+
     def __init__(self):
         super().__init__("Recall")
 
     
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction):
         logits_pred, labels = eval_pred
-        predictions = np.argmax(logits_pred, axis = -1)
-        return recall_metric.compute(predictions = predictions, references = labels, average = "weighted")["recall"]
+        predictions = np.argmax(logits_pred, axis=-1)
+        return recall_metric.compute(predictions=predictions, references=labels, average="weighted")["recall"]
     
 
 
 class TrajTop_K_Accuracy(TrajMetric):
-    def __init__(self, top_k_length = 5):
+    """Class that inherits from TrajMetric and defines the Top-k accuracy.
+
+    See the TrajMetric documentation for more information.
+
+    Args:
+        top_k_length (int, optional): The number of top predicted values to consider.  
+            A prediction is considered correct (True) if the target label is among the top-k predictions. Defaults to 5.
+    """
+
+    def __init__(self, top_k_length=5):
         super().__init__(f"Top_{top_k_length}_Accuracy")
         self._top_k_length = top_k_length
 
     
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction) :
         logits_pred, labels = eval_pred
         top_k_length = self._top_k_length
         # top_k_preds contains, for each sequence (each row), the input_ids corresponding to the top-k highest predicted logits
@@ -104,12 +152,21 @@ class TrajTop_K_Accuracy(TrajMetric):
 
 
 class TrajTop_K_F1(TrajMetric):
-    def __init__(self, top_k_length = 5):
+    """Class that inherits from TrajMetric and defines the Top-k macro F1 score.
+
+    See the TrajMetric documentation for more information.
+
+    Args:
+        top_k_length (int, optional): The number of top predicted values to consider.  
+            A prediction is considered correct (True) if the target label is among the top-k predictions. Defaults to 5.
+    """
+
+    def __init__(self, top_k_length=5):
         super().__init__(f"Top_{top_k_length}_F1")
         self._top_k_length = top_k_length
 
     
-    def compute(self, eval_pred : EvalPrediction) :
+    def compute(self, eval_pred: EvalPrediction):
         logits_pred, labels = eval_pred
         top_k_length = self._top_k_length
         # Get indices of top-k predictions using argpartition for efficiency

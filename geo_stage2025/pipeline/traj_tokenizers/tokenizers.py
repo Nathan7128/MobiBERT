@@ -241,15 +241,15 @@ class TrajTokenizer(ABC):
         return self._hf_tokenizer
     
 
-    def get_sequence_max_length(self):
-        """Returns the maximum length of the tokenized sequences.
-        """
+    def get_max_position_embeddings(self):
+        """Returns the size of the embedding matrix, i.e., the maximum sequence length
+        plus the number of special tokens added by the tokenizer."""
 
-        if self._sequences_max_length is None:
-            raise ValueError("Error: Your TrajTokenizer is not initialized!\n"
-                             "Use the 'initialize' method.")
+        if not(self._is_trained):
+            raise ValueError("Error: This TrajTokenizer has nos been trained!\n"
+                             "Use the 'train' method!")
 
-        return self._sequences_max_length
+        return self._sequences_max_length + self._hf_tokenizer.num_special_tokens_to_add()
     
 
     def get_vocab_size(self):
