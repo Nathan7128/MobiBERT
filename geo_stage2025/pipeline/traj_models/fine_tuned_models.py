@@ -21,7 +21,7 @@ from datasets import Dataset
 import sys
 sys.path.append("geo_stage2025")
 
-from pipeline.utils import mlflow_data_dir, get_module_classes
+from pipeline.utils import get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.traj_models.traj_model import TrajModel
@@ -188,7 +188,7 @@ class TrajFineTunedModel(TrajModel):
         # Assign the specified TrajPreTrainedModel to the TrajFineTunedModel
         self._pre_trained_model = pre_trained_model
         # Retrieve and assign to the TrajFineTunedModel the saved model parameters of the TrajPreTrainedModel
-        self._model_params = pre_trained_model.get_model_params(choice="Configured")
+        self._model_params = pre_trained_model.get_model_params(choice="Main")
         # Retrieve and assign to the TrajFineTunedModel the TrajTokenizer previously associated with the TrajPreTrainedModel
         self._tokenizer = pre_trained_model.get_traj_tokenizer()
 
@@ -277,15 +277,10 @@ class TrajFineTunedModel(TrajModel):
     def config_mlflow(self, params_to_log: dict[str] = {}, track_loss=True, system_metrics=True):
         """Configures and creates an MLflow tracker to be used during model fine-tuning.
 
-        Before configuring the MLflow tracker, you must configure the training parameters of your model using the
+        Before configuring the MLflow tracker, you must set the training parameters of your model using the
         "config_training" method.
 
-        This method instantiates an MLflowTracker object by associating it with:
-        - The name of the run displayed in the MLflow User Interface for this training
-        - The Trainer instance of your Hugging Face model
-        - The parameters to log and display in the MLflow UI
-        - The metrics (e.g., specified TrajMetrics, evaluation loss, and system performance)
-        that will be used to track model's performance during training
+        See the MLflowTracker documentation for additional information.
 
         Args:
             params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
@@ -343,7 +338,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=64):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
@@ -369,7 +364,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
             num_train_epochs = nb_epochs,
             weight_decay = weight_decay,
             eval_strategy = "steps",
-            eval_steps = 20,
+            eval_steps = 100,
             save_strategy = "steps",
             load_best_model_at_end = True,
             report_to=self._configured_tracker,
@@ -377,7 +372,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
 
         # Create the model Trainer instance
         self._trainer = Trainer(
-            model = self._pre_trained_model.get_model(),
+            model = self._model,
             args = training_args,
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
@@ -415,7 +410,7 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=64):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
@@ -441,7 +436,7 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
             num_train_epochs = nb_epochs,
             weight_decay = weight_decay,
             eval_strategy = "steps",
-            eval_steps = 20,
+            eval_steps = 100,
             save_strategy = "steps",
             load_best_model_at_end = True,
             fp16 = True,
@@ -450,7 +445,7 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
 
         # Create the model Trainer instance
         self._trainer = Trainer(
-            model = self._pre_trained_model.get_model(),
+            model = self._model,
             args = training_args,
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
@@ -488,7 +483,7 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=64):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
@@ -514,7 +509,7 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
             num_train_epochs = nb_epochs,
             weight_decay = weight_decay,
             eval_strategy = "steps",
-            eval_steps = 20,
+            eval_steps = 100,
             save_strategy = "steps",
             load_best_model_at_end = True,
             report_to=self._configured_tracker,
@@ -522,7 +517,7 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
 
         # Create the model Trainer instance
         self._trainer = Trainer(
-            model = self._pre_trained_model.get_model(),
+            model = self._model,
             args = training_args,
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,

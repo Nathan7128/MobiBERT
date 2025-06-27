@@ -98,11 +98,17 @@ def run_mlflow_ui(host = "127.0.0.1", port = "8080"):
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
 class CustomMLflowCallbacks(MLflowCallback) :
-    """Customized version of Hugging Face MLflow Callback, allowing modification of the tracking of the training parameters and metrics.
+    """Re-implementation of the Hugging Face MLflow Callback, allowing the adaptation
+    of MLflow tracking for training parameters and metrics.
+
+    The tracking parameters are logged at the beggining of training using the "setup" method.  
+    Inverserly, the metrics are logged throughout the training using the "on_log" method.
 
     Args:
         params_to_log (dict[str]): Dictionnary of training parameters to track.
-        tracking_metrics (_type_, optional): List of model evaluation metrics to track. Defaults to list[str].
+        tracking_metrics (_type_, optional): List of model evaluation metric names to track.  
+            These names are specific to Hugging Face and must match those used by the Trainer.  
+            Defaults to list[str].
     """
 
     def __init__(self, params_to_log : dict[str], tracking_metrics = list[str]):
@@ -195,68 +201,83 @@ class CustomMLflowCallbacks(MLflowCallback) :
 
 
 class MLflowTracker(): 
-    """Class that allows tracking of model training with the MLflow UI.
+    """Class that allows tracking of model training using the MLflow UI.
 
-    A MLflowTracker is necessary associated with a TrajModel and particularly with its Hugging Face Trainer.  
-    In fact, if MLflow is used to tracker the model's training, this Trainer must be updated to allow this tracking.  
+    An MLflowTracker is necessarily associated with a TrajModel and, in particular, with its Hugging Face Trainer.  
+    In fact, if MLflow is used to track the model's training, the Trainer must be updated to enable this tracking.  
 
-    To use this class, you must firstly create a MLflowTracker by specifying the name and the experiment associated
-    with the tracking of the training of your model.  
-    After that, you must set up this MLflowTracker by assigning it a Hugging Face Trainer, who must me adapted to MLflow,
-    and additional information for the tracking like the parameters to log in the UI, the metrics evaluating the model during
-    training to log, etc.  
-    Then, you will be ready to start the training of your model using the "train" method.
+    To use this class, you must first create an MLflowTracker by specifying the name and the experiment associated
+    with the training tracking of your model.  
+    After that, you must set up the MLflowTracker by assigning a Hugging Face Trainer to it-adapted for MLflow-
+    and providing additional information for the tracking such as the parameters to log in the UI, the metrics used to
+    evaluate the model during training, etc.  
+    Then, you will be ready to start training your model using the "train" method.
 
-    The MLflow UI may be divided in several "experiments" (e.g., Pre-trained models, fine-tuned models, etc.).  
-    Each experiment contains several "runs", which correspond to model training trackings.  
-    A tracking is composed of several sections, like:
-    - Its details (date of creation, duration, etc.)
-    - A list of parameters specified by the user and generally specifics to the model
-    - The evolution of different metrics evaluated along with the model training
+    The MLflow UI may be divided into several "experiments" (e.g., pre-trained models, fine-tuned models, etc.).  
+    Each experiment includes several "runs", which correspond to tracked model training sessions.  
+    A tracking consists of several sections, such as:
+    - Details (creation date, duration, etc.)
+    - A list of user-defined parameters, typically specific to the model
+    - The progression of various metrics evaluated during the model's training
 
     Args:
-        trainer (Trainer): Hugging Face model Trainer.
-        params_to_log (dict[str]): Dictionnary of training parameters to log (track) in MLflow for this tracking.
-        tracking_metrics (list[str]): List of evaluation metrics used to track model training.
-        system_metrics (bool, optional): Whether to log system metrics. Defaults to True.
-        tracking_name (str, optional): Name of the run as displayed in the MLflow experiment. Defaults to None.
+        tracking_name (str): Name of the run as displayed in the MLflow experiment.
+        experiment_name (str): Name of the experiment associated with this run.
     """
 
     def __init__(self, tracking_name: str, experiment_name: str):
+        # Name of the tracking/run
         self._tracking_name = tracking_name
         self._experiment_name = experiment_name
+        # Hugging Face Trainer that must be specified using the "setup" method
         self._trainer: Trainer = None
+        # Boolean indicating whether system performance should be tracked during training
         self._system_metrics: bool = None
 
 
     def setup(self, trainer: Trainer, params_to_log: dict[str] = {}, system_metrics=True, tracking_metrics: list[str] = []) :
-        """Set up the MLflowTracker by specifying the local MLflow tracking data directory, the host and port used
-        to serve the local tracking server, and by defining the experiment associated with this run.
+        """Sets up and configures the MLflowTracker by assigning it several pieces ofinformation about the model to track.
 
         Args:
-            experiment_name (str): Name of the experiment associated with this run.
+            trainer (Trainer): Hugging Face Trainer associated with the model to track.
+            params_to_log (dict[str], optional): Set of parameters to display in the MLflow UI and specifics to this
+                model training. Defaults to {}.
+            system_metrics (bool, optional): Whether to track your device's system performance during training
+                (e.g., CPU, memory, etc.). Defaults to True.
+            tracking_metrics (list[str], optional): List of metric names to track and that are computed by the
+                Hugging Face Trainer during training. Defaults to [].
         """
+
         self._system_metrics = system_metrics
+        # Create a Hugging Face Callback to link MLflow and Hugging Face
         callback = CustomMLflowCallbacks(params_to_log=params_to_log, tracking_metrics=tracking_metrics)
         trainer.remove_callback(MLflowCallback)
         trainer.add_callback(callback)
         self._trainer = trainer
 
 
-    def train(self) :
-        """Train the model while tracking it with the MLflow UI.
+    def train(self):
+        """Starts the tracking and the training of your model.
+
+        Note: This method does not launch the MLflow UI.  
+        You must use the "run_mlflow_ui" function from this module.
         """
+
         if self._trainer is None:
             raise ValueError("Error : MLflow tracking is not set up for this model!\n"
                              "Use the 'setup' method!")
         
-        mlflow.set_tracking_uri(uri = f"file:/{mlflow_data_dir}")
+        # Specify the directory where the data assiociated with this tracking will be stored
+        mlflow.set_tracking_uri(uri=f"file:/{mlflow_data_dir}")
+        # Specify the experiment associated with this run
+        mlflow.set_experiment(experiment_name=self._experiment_name)
 
-        mlflow.set_experiment(experiment_name = self._experiment_name)
-
-        with mlflow.start_run(run_name = self._tracking_name, log_system_metrics = self._system_metrics) :
+        # Start the run
+        with mlflow.start_run(run_name=self._tracking_name, log_system_metrics=self._system_metrics):
+            # Start the model training
             training = self._trainer.train()
-
+            
+            # Once training is complete, add additional system metrics about the training runtime
             if self._system_metrics :
                 mlflow.log_metrics({
                     "train_runtime" : training.metrics["train_runtime"],

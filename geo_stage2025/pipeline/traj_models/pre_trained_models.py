@@ -21,7 +21,7 @@ from transformers.trainer import Trainer
 import sys
 sys.path.append("geo_stage2025")
 
-from pipeline.utils import mlflow_data_dir, get_module_classes
+from pipeline.utils import get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.traj_models.traj_mlflow import MLflowTracker
@@ -155,17 +155,12 @@ class TrajPreTrainedModel(TrajModel):
 
 
     def config_mlflow(self, params_to_log: dict[str] = {}, track_loss=True, system_metrics=True):
-        """Configures and creates an MLflow tracker to be used during model pre-training.
+        """Creates and configures an MLflow tracker to be used during model pre-training.
 
-        Before configuring the MLflow tracker, you must configure the training parameters of your model using the
+        Before configuring the MLflow tracker, you must set the training parameters of your model using the
         "config_training" method.
 
-        This method instantiates an MLflowTracker object by associating it with:
-        - The name of the run displayed in the MLflow User Interface for this training
-        - The Trainer instance of your Hugging Face model
-        - The parameters to log and display in the MLflow UI
-        - The metrics (e.g., training loss and system performance) that will be used to track model"s
-        performance during training
+        See the MLflowTracker documentation for additional information.
 
         Args:
             params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
@@ -177,13 +172,13 @@ class TrajPreTrainedModel(TrajModel):
 
         super().config_mlflow()
 
-        # The only metric available to evaluate a TrajPreTrainedModel training
+        # The only metric available to evaluate a TrajPreTrainedModel training, referred to as "loss" by Hugging Face
         loss = "loss" if track_loss else None
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
         mlflow_tracker = MLflowTracker(tracking_name=self._name, experiment_name="Pre-trained Models")
         mlflow_tracker.setup(trainer=self._trainer, params_to_log=params_to_log, system_metrics=system_metrics,
-                             tracking_metrics=[loss])
+                             tracking_metrics=loss)
         self._mlflow_tracker = mlflow_tracker
 
         self._configured_tracker = "mlflow"
@@ -254,7 +249,7 @@ class DebertaTrajPreTrained(TrajPreTrainedModel) :
         self._model_params["num_params"] = self._model.num_parameters()
     
 
-    def config_training(self, mlm_probability=0.15, nb_epochs=2, batch_size=32):
+    def config_training(self, mlm_probability=0.15, nb_epochs=2, batch_size=16):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
