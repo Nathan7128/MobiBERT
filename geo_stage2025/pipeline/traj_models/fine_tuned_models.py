@@ -71,9 +71,6 @@ class TrajFineTunedModel(TrajModel):
         # Path to the JSON file containing additional information about the TrajPreTrainedModel
         self._extra_info_path = os.path.join(self._model_dir, extra_info_filename)
 
-        # TrajPreTrainedModel to be fine-tuned
-        self._pre_trained_model: TrajPreTrainedModel = None
-
         # HuggingFaceTrajDataset use to fine-tune the pre-trained model
         self._dataset = dataset
         # Dataset used to train the model
@@ -84,7 +81,7 @@ class TrajFineTunedModel(TrajModel):
         self._test_dataset: Dataset = None
 
         # List of metrics (TrajMetric instances) used for model evaluation during fine-tuning
-        self._eval_metrics: list[TrajMetric] = None
+        self._eval_metrics: list[TrajMetric] = []
 
 
     @staticmethod
@@ -163,7 +160,6 @@ class TrajFineTunedModel(TrajModel):
             "model_params": self._model_params,        # _model_params attribute
             "dataset_dir": self._dataset.get_dir(),        # Path to the directory containing the associated HuggingFaceTrajDataset
             "tokenizer_dir": self._tokenizer.get_dir(),        # Path to the directory containing the associated TrajTokenizer
-            "pre_trained_model_dir": self._pre_trained_model.get_dir()      # Path to the directory containing the associated TrajFineTunedModel
         }
 
         with open(self._extra_info_path, "w") as file:
@@ -185,8 +181,6 @@ class TrajFineTunedModel(TrajModel):
 
         super().config_model()
 
-        # Assign the specified TrajPreTrainedModel to the TrajFineTunedModel
-        self._pre_trained_model = pre_trained_model
         # Retrieve and assign to the TrajFineTunedModel the saved model parameters of the TrajPreTrainedModel
         self._model_params = pre_trained_model.get_model_params(choice="Main")
         # Retrieve and assign to the TrajFineTunedModel the TrajTokenizer previously associated with the TrajPreTrainedModel
@@ -242,14 +236,6 @@ class TrajFineTunedModel(TrajModel):
         self._test_dataset = splitted_test_dataset["test"]
     
 
-    def set_eval_metrics(self, list_metrics: list[TrajMetric] = None):
-        """Assigns to the TrajFineTunedModel a list of TrajMetrics that will be used to evaluate
-        the model's performance during fine-tuning.
-        """
-
-        self._eval_metrics = list_metrics
-    
-
     def _get_compute_metrics_fn(self):
         """Returns a Python function that will be used by the Hugging Face Trainer to compute the evaluation metrics
         (TrajMetric instances) previously specified using the "set_eval_metrics" method.
@@ -274,7 +260,7 @@ class TrajFineTunedModel(TrajModel):
         return compute_metrics
 
 
-    def config_mlflow(self, params_to_log: dict[str] = {}, track_loss=True, system_metrics=True):
+    def config_mlflow(self, params_to_log: dict[str] = {}, track_train_loss = True, track_eval_loss = True, system_metrics=True):
         """Configures and creates an MLflow tracker to be used during model fine-tuning.
 
         Before configuring the MLflow tracker, you must set the training parameters of your model using the
@@ -285,25 +271,27 @@ class TrajFineTunedModel(TrajModel):
         Args:
             params_to_log (dict[str], optional): Dictionnary of parameters (e.g., model hyperparameters) to be visualized in the MLflow UI.
                 Use the "get_model_params" method to view the model parameters. Defaults to {}.
-            track_loss (bool, optional): Whether to track the evaluation loss during model training. Defaults to True.
+            track_train_loss (bool, optional): Whether to track the training loss during model training. Defaults to True.
+            track_eval_loss (bool, optional): Whether to track the evaluation loss during model training. Defaults to True.
             system_metrics (bool, optional): Whether to track system performance (e.g., CPU, GPU, memory, etc.)
                 during model training. Defaults to True.
         """
 
         super().config_mlflow()
 
-        # Whether to track the evaluation loss, referred to as "eval_loss" by Hugging Face
-        loss = "eval_loss" if track_loss else None
+        # Whether to track training and evaluation losses, referred to as "loss" and "eval_loss" by Hugging Face
+        training_loss = "loss" if track_train_loss else None
+        eval_loss = "eval_loss" if track_eval_loss else None
 
         # List of names of all specified evaluation metrics (TrajMetric instances) to be tracked during the model's fine-tuning
         # All the evaluation metrics are automatically prefixed with "eval_" by Hugging Face
-        tracking_metrics = [loss] + ["eval_" + metric.get_name() for metric in self._eval_metrics]
+        tracking_metrics = [training_loss, eval_loss] + ["eval_" + metric.get_name() for metric in self._eval_metrics]
         tracking_metrics = [metric for metric in tracking_metrics if metric is not None]
 
         # Create and set up the MLflowTracker instance with the configuration specified by the user
         mlflow_tracker = MLflowTracker(tracking_name=self._name, experiment_name="Fine-tuned Models")
         mlflow_tracker.setup(trainer=self._trainer, params_to_log=params_to_log, system_metrics=system_metrics,
-                             tracking_metrics=[loss])
+                             tracking_metrics=tracking_metrics)
         self._mlflow_tracker = mlflow_tracker
 
         self._configured_tracker = "mlflow"
@@ -338,11 +326,14 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=64):
+    def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
+                        weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
         Args:
+            eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used to evaluate
+                the model throughout training. Defaults to [].
             learning_rate (_type_, optional): The initial learning rate for Gradient descent. Defaults to 2e-5.
             nb_epochs (int, optional): Number of training epochs. Defaults to 8.
             weight_decay (float, optional): L2 regularization to apply to all layers except all bias and normalization layers. Defaults to 0.01.
@@ -351,6 +342,9 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
         """
 
         super().config_training()
+
+        # Set the specified TrajMetrics to be used to evaluate the model throughout training
+        self._eval_metrics = eval_metrics
 
         # Add the specified learning rate to the main model parameters dictionary
         self._model_params["learning_rate"] = learning_rate
@@ -363,6 +357,8 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
             per_device_eval_batch_size = eval_batch_size,
             num_train_epochs = nb_epochs,
             weight_decay = weight_decay,
+            logging_strategy="steps",
+            logging_steps = 100,
             eval_strategy = "steps",
             eval_steps = 100,
             save_strategy = "steps",
@@ -377,7 +373,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
             processing_class = self._tokenizer.get_hf_tokenizer(),
-            compute_metrics = self._get_compute_metrics_fn() if self._eval_metrics is not None else None,
+            compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,
         )
 
 
@@ -410,11 +406,14 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=64):
+    def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
+                        weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
         Args:
+            eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used to evaluate
+                the model throughout training. Defaults to [].
             learning_rate (_type_, optional): The initial learning rate for Gradient descent. Defaults to 2e-5.
             nb_epochs (int, optional): Number of training epochs. Defaults to 8.
             weight_decay (float, optional): L2 regularization to apply to all layers except all bias and normalization layers. Defaults to 0.01.
@@ -423,6 +422,9 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
         """
 
         super().config_training()
+
+        # Set the specified TrajMetrics to be used to evaluate the model throughout training
+        self._eval_metrics = eval_metrics
 
         # Add the specified learning rate to the main model parameters dictionary
         self._model_params["learning_rate"] = learning_rate
@@ -435,6 +437,8 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
             per_device_eval_batch_size = eval_batch_size,
             num_train_epochs = nb_epochs,
             weight_decay = weight_decay,
+            logging_strategy="steps",
+            logging_steps = 100,
             eval_strategy = "steps",
             eval_steps = 100,
             save_strategy = "steps",
@@ -450,7 +454,7 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
             processing_class = self._tokenizer.get_hf_tokenizer(),
-            compute_metrics = self._get_compute_metrics_fn() if self._eval_metrics is not None else None,
+            compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,
         )
 
 
@@ -483,11 +487,14 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
         self._preprocessed_dataset = self._preprocessed_dataset.map(lambda x: {'label': labels_to_ids[x['label']]})
         
 
-    def config_training(self, learning_rate=2e-5, nb_epochs=8, weight_decay=0.01, train_batch_size=64, eval_batch_size=64):
+    def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
+                        weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
         Args:
+            eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used to evaluate
+                the model throughout training. Defaults to [].
             learning_rate (_type_, optional): The initial learning rate for Gradient descent. Defaults to 2e-5.
             nb_epochs (int, optional): Number of training epochs. Defaults to 8.
             weight_decay (float, optional): L2 regularization to apply to all layers except all bias and normalization layers. Defaults to 0.01.
@@ -496,6 +503,9 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
         """
 
         super().config_training()
+
+        # Set the specified TrajMetrics to be used to evaluate the model throughout training
+        self._eval_metrics = eval_metrics
 
         # Add the specified learning rate to the main model parameters dictionary
         self._model_params["learning_rate"] = learning_rate
@@ -508,6 +518,8 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
             per_device_eval_batch_size = eval_batch_size,
             num_train_epochs = nb_epochs,
             weight_decay = weight_decay,
+            logging_strategy="steps",
+            logging_steps = 100,
             eval_strategy = "steps",
             eval_steps = 100,
             save_strategy = "steps",
@@ -522,5 +534,5 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
             processing_class = self._tokenizer.get_hf_tokenizer(),
-            compute_metrics = self._get_compute_metrics_fn() if self._eval_metrics is not None else None,
+            compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,
         )
