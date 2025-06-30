@@ -450,7 +450,7 @@ class ModernBertTrajPreTrained(TrajPreTrainedModel) :
         self._model_params["num_params"] = self._model.num_parameters()
 
 
-    def config_training(self, mlm_probability=0.30, nb_epochs=2, batch_size=32):
+    def config_training(self, mlm_probability=0.30, nb_epochs=2, batch_size=16):
         """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
         and creates the Hugging Face Trainer used for model training.
 
