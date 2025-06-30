@@ -44,9 +44,10 @@ class TrajFineTunedModel(TrajModel):
     Before fine-tuning, they must be configured from a pre-trained model (i.e., a TrajPreTrainedModel) using the "config_model" method.
 
     The tokenizer associated with a specific TrajFineTunedModel is the same as the one used by the specified TrajPreTrainedModel.  
-    Similarly, the saved model parameters (the "model_params" attribute) are automatically loaded based on the specified TrajPreTrainedModel.  
+    Similarly, the saved model parameters (the "model_params" attribute) of the TrajFineTunedModel are automatically loaded
+    based on the specified TrajPreTrainedModel.  
 
-    Moreover, this class splits the HuggingFaceTrajDataset passed as an argument into 3 datasets (train, evaluation and test)
+    Moreover, this class allows you to split the HuggingFaceTrajDataset passed as an argument into 3 datasets (train, evaluation and test)
     for training and evaluation purposes.  
     Unlike pre-trained models, it is useful to evaluate the performance of a fine-tuned model using various metrics
     during training.  
@@ -328,8 +329,8 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
 
     def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
                         weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
-        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
-        and creates the Hugging Face Trainer used for model training.
+        """Configures the training parameters and assigns to the Hugging Face trainer a list of specified TrajMetrics
+        to be used in order to evaluate the model's performance throughout training.
 
         Args:
             eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used to evaluate
@@ -408,8 +409,8 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
 
     def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
                         weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
-        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
-        and creates the Hugging Face Trainer used for model training.
+        """Configures the training parameters and assigns to the Hugging Face trainer a list of specified TrajMetrics
+        to be used in order to evaluate the model's performance throughout training.
 
         Args:
             eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used to evaluate
@@ -489,8 +490,8 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
 
     def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
                         weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
-        """Configures the training parameters, automatically preprocesses the dataset ("preprocess_data" method)
-        and creates the Hugging Face Trainer used for model training.
+        """Configures the training parameters and assigns to the Hugging Face trainer a list of specified TrajMetrics
+        to be used in order to evaluate the model's performance throughout training.
 
         Args:
             eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used to evaluate

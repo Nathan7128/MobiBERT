@@ -96,7 +96,7 @@ class TrajModel(ABC):
     def load_from_file(model_dir: str) -> PreTrainedModel:
         """Loads and returns a TrajModel previously saved in the local data.
 
-        This method also loads and assigns the TrajTokenizer previously assiocated to the saved TrajModel.
+        This method also loads and assigns the TrajTokenizer previously assiocated to the saved TrajModel.  
         If this TrajTokenizer has been removed from the local files, this methods will raise an error.
 
         Args:
