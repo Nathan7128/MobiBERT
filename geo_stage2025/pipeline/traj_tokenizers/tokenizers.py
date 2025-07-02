@@ -281,7 +281,7 @@ class TrajTokenizer(ABC):
         """
 
         if not(self._is_trained):
-            raise ValueError("Error: This TrajTokenizer has nos been trained!\n"
+            raise ValueError("Error: This TrajTokenizer has not been trained!\n"
                              "Use the 'train' method!")
 
         return self._hf_tokenizer(text=sequence["text"], truncation=truncation, padding=padding_method,
