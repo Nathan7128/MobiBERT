@@ -13,7 +13,7 @@ import json
 from abc import abstractmethod
 
 from transformers import (RobertaConfig, DebertaConfig, ModernBertConfig, RobertaForMaskedLM, DebertaForMaskedLM, ModernBertForMaskedLM,
-                          DataCollatorForLanguageModeling, TrainingArguments, AutoModelForPreTraining)
+                          DataCollatorForLanguageModeling, TrainingArguments, AutoModel)
 from transformers.trainer import Trainer
 
 # Internal libraries
@@ -122,7 +122,7 @@ class TrajPreTrainedModel(TrajModel):
 
         # Load the Hugging Face PreTrainedModel from the directory containing the saved TrajPreTrainedModel
         hf_model_path = os.path.join(model_dir, hf_model_dirname)
-        traj_model._model = AutoModelForPreTraining.from_pretrained(pretrained_model_name_or_path=hf_model_path)
+        traj_model._model = AutoModel.from_pretrained(pretrained_model_name_or_path=hf_model_path)
 
         return traj_model
 

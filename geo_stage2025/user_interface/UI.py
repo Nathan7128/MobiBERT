@@ -9,9 +9,6 @@ from generic_functions import import_tdrive, import_geolife, min_date_2000
 # Importing functions from the "event_listeners.py" module
 from event_listeners import switch_dataset, reset_components, update_user_ids, change_date_type, filter_data, display_map
 
-
-
-
 #------------------------------------------------- User Interface implementation -------------------------------------------------------------------------------------------------------------------
 
 with gr.Blocks() as demo :

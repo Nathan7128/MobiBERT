@@ -328,7 +328,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
         
 
     def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
-                        weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+                        weight_decay=0.01, train_batch_size=32, eval_batch_size=16):
         """Configures the training parameters and assigns to the Hugging Face trainer a list of specified TrajMetrics
         to be used in order to evaluate the model's performance throughout training.
 
@@ -489,7 +489,7 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
         
 
     def config_training(self, eval_metrics: list[TrajMetric] = [], learning_rate=2e-5, nb_epochs=8,
-                        weight_decay=0.01, train_batch_size=64, eval_batch_size=16):
+                        weight_decay=0.01, train_batch_size=32, eval_batch_size=16):
         """Configures the training parameters and assigns to the Hugging Face trainer a list of specified TrajMetrics
         to be used in order to evaluate the model's performance throughout training.
 

@@ -2,7 +2,6 @@
 This module contains all the generic functions of the User Interface program
 """
 
-
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
 import sys
@@ -19,8 +18,6 @@ from data.datasets.dataloaders import GeolifeDataLoader, TDriveDataLoader
 from data.datasets.dataset import Dataset
 from data.preprocessors.filterers import TemporalIntervalFilter, WeekdaysFilter
 
-
-
 #----------------------------------------------------- Definition of variables -------------------------------------------------------------------------------------------------------------------
 
 # Timestamp of "2000-01-01 00:00:00"
@@ -28,8 +25,6 @@ min_date_2000 = "2000-01-01 00:00:00"
 
 # Timestamp of today's date
 today_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-
 
 #--------------------------------------------------- Implementation of functions -------------------------------------------------------------------------------------------------------------------
 
@@ -110,7 +105,7 @@ def get_time_filter(date_type : str, weekdays : list[str], precise_date : float 
         return time_filter
 
 
-def create_map(dataframe : pd.DataFrame, dataset_type : Literal["T-Drive", "Geolife"]) -> plotly.graph_objects.Figure :
+def create_map(dataframe : pd.DataFrame, dataset_type : Literal["T-Drive", "Geolife"]) :
     # Map that contains the trajectories
     fig = px.line_map(dataframe, lat = "latitude", lon = "longitude", color = "uid", line_group = "tid", height = 800,
                       map_style = "open-street-map", title = f"Map of the trajectories from the {dataset_type} dataset")

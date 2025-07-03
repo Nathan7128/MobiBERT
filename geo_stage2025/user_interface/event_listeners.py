@@ -2,7 +2,6 @@
 This module contains all the event listeners functions of the User Interface program
 """
 
-
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
 import sys
@@ -17,10 +16,7 @@ from generic_functions import min_date_2000, timestamp_to_str, str_to_timestamp,
 from generic_functions import update_dates, get_time_filter, create_map
 from data.preprocessors.filterers import UserIdsFilter, MinNbLocationsFilter, MinDurationFilter
 
-
-
 #--------------------------------------------------- Implementation of functions -------------------------------------------------------------------------------------------------------------------
-
 
 # Reinitialization of components when the dataset is changed
 def reset_components(initial_data : pd.DataFrame) :
