@@ -246,7 +246,7 @@ class TrajTokenizer(ABC):
         plus the number of special tokens added by the tokenizer."""
 
         if not(self._is_trained):
-            raise ValueError("Error: This TrajTokenizer has nos been trained!\n"
+            raise ValueError("Error: This TrajTokenizer has not been trained!\n"
                              "Use the 'train' method!")
 
         return self._sequences_max_length + self._hf_tokenizer.num_special_tokens_to_add()
