@@ -8,7 +8,7 @@ This Python module contains variables, functions, and other elements that may be
 
 import os
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 from datasets import Dataset
 

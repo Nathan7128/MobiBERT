@@ -5,7 +5,7 @@ This module contains all the generic functions of the User Interface program
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 import pandas as pd
 from datetime import datetime

@@ -19,7 +19,7 @@ from datasets import Dataset as hugging_face_dataset
 # Internal libraries
 
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 from data.datasets.dataloaders import GeolifeDataLoader, GowallaDataLoader
 from data.datasets.dataset import Dataset

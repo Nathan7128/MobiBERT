@@ -5,7 +5,7 @@ This module contains all the event listeners functions of the User Interface pro
 #----------------------------------------------------- Importing libraries -------------------------------------------------------------------------------------------------------------------
 
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 import gradio as gr
 from typing import Literal

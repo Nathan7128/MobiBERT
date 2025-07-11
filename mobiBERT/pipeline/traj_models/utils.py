@@ -13,7 +13,7 @@ from transformers import PretrainedConfig
 # Internal libraries
 
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 from pipeline.utils import library_data_dir
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer

@@ -20,7 +20,7 @@ from datasets import Dataset
 # Internal libraries
 
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 from pipeline.utils import get_module_classes
 from pipeline.traj_tokenizers.utils import batch_iterator, tokenizers_dir, hf_tokenizer_dirname, extra_info_filename

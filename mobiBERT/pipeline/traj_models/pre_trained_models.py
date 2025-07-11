@@ -19,7 +19,7 @@ from transformers.trainer import Trainer
 # Internal libraries
 
 import sys
-sys.path.append("geo_stage2025")
+sys.path.append("mobiBERT")
 
 from pipeline.utils import get_module_classes
 from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
