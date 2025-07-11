@@ -29,8 +29,8 @@ extra_info_filename = "extra_info.json"
 
 # --------------------------------------------------------- FUNCTION IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
-def batch_iterator(batch_size = 1000, dataset : Dataset = None) :
-    """Return the "text" data of the dataset by batch, allowing for memory relief.
+def batch_iterator(batch_size=1000, dataset: Dataset = None) :
+    """Returns the "text" data of the dataset by batch, allowing for memory relief.
 
     Args:
         batch_size (int, optional): Number of sequence returned per call of this function. Defaults to 1000.

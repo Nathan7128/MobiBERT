@@ -22,7 +22,7 @@ recall_metric = evaluate.load("recall")
 
 # --------------------------------------------------------- CLASS IMPLEMENTATIONS -----------------------------------------------------------------------------------------------------------------------
 
-class TrajMetric(ABC) :
+class TrajMetric(ABC):
     """Base class for all specific metrics implemented (e.g., accuracy, macro F1 score, recall, etc.).
 
     Each metric is defined by its name (the "_name" attribute) and a function used to compute its value based on a
