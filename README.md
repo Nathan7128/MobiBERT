@@ -79,4 +79,6 @@ We assume that the trajectories of these HuggingFaceTrajDataset have previously 
 
 
 1) Présentation de l'app (courte phrase)
-2) Getting started : Installation des datasets, outils requis (docker, cuda, etc.)
+2) Getting started : Télechargement des datasets, outils requis (docker, cuda, etc.)
+3) Utilisation de l'application
+4) Utilisation de la pipeline des modèles
