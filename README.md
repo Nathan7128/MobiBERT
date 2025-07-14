@@ -1,4 +1,4 @@
-# stage2025
+# mobiBERT
 
 ## Gradio User Interface : Trajectory Visualization
 
@@ -74,3 +74,9 @@ Since the pipeline of our models is divided into 3 main parts: Model datasets, T
 - "hf_traj_datasets": Customized Hugging Face datasets "HuggingFaceTrajDataset", adapted for trajectory data and that aim to be used by BERT-like models
 - "traj_tokenizers": Re-implementation of the Hugging Face tokenizers "TrajTokenizer" in order to tokenize the trajectory datasets (HuggingFaceTrajDataset).
 We assume that the trajectories of these HuggingFaceTrajDataset have previously been transformer into text sequences using 
+
+
+
+
+1) Présentation de l'app (courte phrase)
+2) Getting started : Installation des datasets, outils requis (docker, cuda, etc.)

@@ -5,8 +5,10 @@ pyarrow==19.0.1
 requests==2.32.3
 setuptools==78.1.0
 geohash2==1.1
-datasets==3.5.0
+
 matplotlib==3.10.1
+
+datasets==3.5.0
 tokenizers==0.21.1
 transformers==4.51.2
 accelerate==1.6.0
