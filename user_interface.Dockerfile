@@ -4,8 +4,8 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1
 
 # Install pip requirements
-COPY mobiBERT/user_interface/requirements.txt .
-RUN python -m pip install --no-cache-dir -r requirements.txt
+COPY requirements_txt_files/user_interface.txt .
+RUN python -m pip install --no-cache-dir -r user_interface.txt
 
 COPY mobiBERT/ mobiBERT/
 

@@ -1,10 +1,15 @@
-# mobiBERT
+# <p style="text-align:center;">👋 **Welcome to mobiBERT library!** 👋</p>
 
-### <p style="text-align:center;">👋 **Welcome to mobiBERT library!** 👋</p>
+We have implemented _mobiBERT_ to allow the implementation of **Deep Learning models** to process **Trajectory Data**.  
 
-<p align="center">
-!(/assets/images/gemini.png)
-</p>
+The mobiBERT library provides 2 mains features/packages:  
+- <ins>**The Gradio user interface:**</ins> A web application implemented in Python, allowing to visualize trajectories from Geolife and T-Drive datasets.  
+This application is useful to have a first overview of the trajectory data and it provides multiple tools to filter and select specific trajectories.
+- <ins>**The model Pipeline:**</ins> A re-implementation of Hugging Face Pipeline that enables to implement and train models based on BERT achitecture (e.g., RoBERTa, DeBERTa, etc.).  
+This Pipeline is splitted into 3 main steps:  
+    1) The <ins>creation</ins> of the **Datasets** used to train the tokenizers and the models (the *hf_traj_datasets* package)
+    2) The <ins>training</ins> of the **Tokenizers** used to preprocess the datasets (the *traj_tokenizers* package)
+    3) The <ins>pre-training</ins> and <ins>fine-tuning</ins> of the **Models** (the *traj_models* package)
 
 ## Gradio User Interface : Trajectory Visualization
 

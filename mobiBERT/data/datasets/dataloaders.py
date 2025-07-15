@@ -1,4 +1,4 @@
-import os, requests, zipfile, io, tempfile, gzip
+import os, zipfile, tempfile, gzip
 from tqdm import tqdm
 import pandas as pd
 from abc import ABC, abstractmethod
