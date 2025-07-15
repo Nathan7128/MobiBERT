@@ -1,5 +1,11 @@
 # mobiBERT
 
+### <p style="text-align:center;">👋 **Welcome to mobiBERT library!** 👋</p>
+
+<p align="center">
+!(/assets/images/gemini.png)
+</p>
+
 ## Gradio User Interface : Trajectory Visualization
 
 We developded a Python (Gradio) web application to visualize data trajectories on a Plotly map.  
