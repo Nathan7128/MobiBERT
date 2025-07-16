@@ -1,15 +1,45 @@
-# <p style="text-align:center;">👋 **Welcome to mobiBERT library!** 👋</p>
+# <p style="text-align:center;">👋 **Welcome to the MobiBERT library!** 👋</p>
 
-We have implemented _mobiBERT_ to allow the implementation of **Deep Learning models** to process **Trajectory Data**.  
+<br>
 
-The mobiBERT library provides 2 mains features/packages:  
-- <ins>**The Gradio user interface:**</ins> A web application implemented in Python, allowing to visualize trajectories from Geolife and T-Drive datasets.  
-This application is useful to have a first overview of the trajectory data and it provides multiple tools to filter and select specific trajectories.
-- <ins>**The model Pipeline:**</ins> A re-implementation of Hugging Face Pipeline that enables to implement and train models based on BERT achitecture (e.g., RoBERTa, DeBERTa, etc.).  
-This Pipeline is splitted into 3 main steps:  
+**_MobiBERT_** is an ML library that enables the development of **Deep Learning models** to process **Trajectory Data**.  
+
+<br>
+
+The MobiBERT library provides two main features/packages:  
+
+- <ins>**The Gradio User Interface:**</ins> A web application implemented in Python, allowing users to visualize trajectories from the T-Drive, Geolife and Gowalla datasets.  
+    🢂 This application is useful for getting a first overview of the trajectory data.
+    🢂 It provides several tools to filter and select specific trajectories.  
+<br>    
+
+- <ins>**The Model Pipeline:**</ins> A re-implementation of the Hugging Face Pipeline that allows users to implement and train models based on the BERT achitecture (e.g., RoBERTa, DeBERTa, etc.).  
+This Pipeline is split into 3 main steps:  
     1) The <ins>creation</ins> of the **Datasets** used to train the tokenizers and the models (the *hf_traj_datasets* package)
     2) The <ins>training</ins> of the **Tokenizers** used to preprocess the datasets (the *traj_tokenizers* package)
     3) The <ins>pre-training</ins> and <ins>fine-tuning</ins> of the **Models** (the *traj_models* package)
+    
+<br><br>
+
+
+
+# Prerequisites
+
+### Trajectory datasets
+
+To get trajectory data and train the DL models, you must download the 3 following open-sources datasets :
+- [T-Drive](https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/)
+- [Geolife]()
+- [Gowalla]()
+
+> [!NOTE]
+> Click on the dataset's names to go to the downloading page.
+
+### Cuda
+
+### Docker
+
+### 
 
 ## Gradio User Interface : Trajectory Visualization
 
