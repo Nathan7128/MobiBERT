@@ -6,7 +6,7 @@
 
 <br>
 
-The MobiBERT library provides two main features/packages:  
+The MobiBERT library provides two main features/packages, included in the `mobiBERT` folder:  
 
 - <ins>**The Gradio User Interface:**</ins> A web application implemented in Python, allowing users to visualize trajectories from the T-Drive, Geolife and Gowalla datasets.  
     🢂 This application is useful for getting a first overview of the trajectory data.
@@ -18,7 +18,12 @@ This Pipeline is split into 3 main steps:
     1) The <ins>creation</ins> of the **Datasets** used to train the tokenizers and the models (the *hf_traj_datasets* package)
     2) The <ins>training</ins> of the **Tokenizers** used to preprocess the datasets (the *traj_tokenizers* package)
     3) The <ins>pre-training</ins> and <ins>fine-tuning</ins> of the **Models** (the *traj_models* package)
-    
+
+<br>
+
+> [!NOTE]
+> The `data` package is for internal use only and should not be used directly by library users.
+
 <br><br>
 
 
