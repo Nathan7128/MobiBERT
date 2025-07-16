@@ -13,7 +13,6 @@ from abc import abstractmethod
 
 from transformers import (AutoModelForSequenceClassification, TrainingArguments)
 from transformers.trainer import Trainer
-from transformers.trainer_utils import EvalPrediction
 from datasets import Dataset
 
 # Internal libraries
@@ -26,7 +25,7 @@ from pipeline.hf_traj_datasets.datasets import HuggingFaceTrajDataset
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
 from pipeline.traj_models.traj_model import TrajModel
 from pipeline.traj_models.pre_trained_models import TrajPreTrainedModel
-from pipeline.traj_models.utils import fine_tuned_models_dir, hf_model_dirname, extra_info_filename
+from pipeline.traj_models.utils import fine_tuned_models_dir, hf_model_dirname, extra_info_filename, get_compute_metrics_fn
 from pipeline.traj_models.traj_mlflow import MLflowTracker
 from pipeline.traj_models.traj_metrics import TrajMetric
 
@@ -235,30 +234,6 @@ class TrajFineTunedModel(TrajModel):
         splitted_test_dataset = splitted_dataset["test"].train_test_split(train_size=new_eval_size)
         self._eval_dataset = splitted_test_dataset["train"]
         self._test_dataset = splitted_test_dataset["test"]
-    
-
-    def _get_compute_metrics_fn(self):
-        """Returns a Python function that will be used by the Hugging Face Trainer to compute the evaluation metrics
-        (TrajMetric instances) previously specified using the "set_eval_metrics" method.
-        """
-
-        # Define the Python function used to compute evaluation metrics
-        def compute_metrics(eval_pred: EvalPrediction):
-            """Returns a dictionary where the keys are the names of the TrajMetric instances,
-            and the values are the corresponding computed values.
-
-            Args:
-                eval_pred (EvalPrediction): Evaluation output, including the predicted logits and the true labels for each input sample.
-            """
-
-            dict_metrics = {}
-            for traj_metric in self._eval_metrics:
-                metric_name = traj_metric.get_name()
-                metric_result = traj_metric.compute(eval_pred)
-                dict_metrics[metric_name] = metric_result
-            return dict_metrics
-            
-        return compute_metrics
 
 
     def config_mlflow(self, params_to_log: dict[str] = {}, track_train_loss = True, track_eval_loss = True, system_metrics=True):
@@ -298,21 +273,29 @@ class TrajFineTunedModel(TrajModel):
         self._configured_tracker = "mlflow"
 
 
-    def evaluate(self, eval_metrics: list[TrajMetric] = []):
-        """Evaluates the model on the test dataset with a specified list of TrajMetrics.
+    def evaluate(self, list_metrics: list[TrajMetric] = []):
+        """Evaluates the model on the test dataset using a specified list of TrajMetrics.
 
         Args:
-            eval_metrics (list[TrajMetric], optional): _description_. Defaults to [].
+            list_metrics (list[TrajMetric], optional): List of TrajMetrics to use for evaluating the model. Defaults to [].
         """
 
         if self._is_trained is False:
             raise ValueError("Error: You must train your model (using the 'train' method) before evaluating it!")
+        elif len(list_metrics) == 0:
+            raise ValueError("Error: You must provide at least one TrajMetric to evaluate your model!")
+        elif self._test_dataset is None:
+            raise ValueError("Error: No test dataset is associated with this TrajFineTunedModel!\n"
+                             "Use the 'split_dataset' method.")
 
+        # Create a new Trainer based on the trained model and the test dataset.
+        # This is necessary if this TrajFineTunedModel instance was loaded from files,
+        # it is not assiociated with a Trainer instance
         eval_trainer = Trainer(model=self._model,
                                eval_dataset=self._test_dataset,
                                processing_class = self._tokenizer.get_hf_tokenizer(),
-                               compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,)
-        return eval_trainer.evaluate(eval_dataset=self._test_dataset)
+                               compute_metrics = get_compute_metrics_fn(list_metrics),)
+        return eval_trainer.evaluate()
         
 
 
@@ -391,7 +374,7 @@ class DebertaTrajFineTuned(TrajFineTunedModel):
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
             processing_class = self._tokenizer.get_hf_tokenizer(),
-            compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,
+            compute_metrics = get_compute_metrics_fn(eval_metrics) if len(self._eval_metrics) > 0 else None,
         )
 
 
@@ -472,7 +455,7 @@ class RobertaTrajFineTuned(TrajFineTunedModel):
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
             processing_class = self._tokenizer.get_hf_tokenizer(),
-            compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,
+            compute_metrics = get_compute_metrics_fn(eval_metrics) if len(self._eval_metrics) > 0 else None,
         )
 
 
@@ -552,5 +535,5 @@ class ModernBertTrajFineTuned(TrajFineTunedModel):
             train_dataset = self._train_dataset,
             eval_dataset = self._eval_dataset,
             processing_class = self._tokenizer.get_hf_tokenizer(),
-            compute_metrics = self._get_compute_metrics_fn() if len(self._eval_metrics) > 0 else None,
+            compute_metrics = get_compute_metrics_fn(eval_metrics) if len(self._eval_metrics) > 0 else None,
         )

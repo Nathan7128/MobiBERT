@@ -9,6 +9,7 @@ This Python module contains variables, functions, and other elements that may be
 import os
 
 from transformers import PretrainedConfig
+from transformers.trainer_utils import EvalPrediction
 
 # Internal libraries
 
@@ -17,6 +18,7 @@ sys.path.append("mobiBERT")
 
 from pipeline.utils import library_data_dir
 from pipeline.traj_tokenizers.tokenizers import TrajTokenizer
+from pipeline.traj_models.traj_metrics import TrajMetric
 
 # --------------------------------------------------------- VARIABLE DEFINITIONS -----------------------------------------------------------------------------------------------------------------------
 
@@ -63,3 +65,31 @@ def update_special_tokens_ids(tokenizer: TrajTokenizer, config: PretrainedConfig
             config.update({special_token: tokenizer_vocab[special_tokens_map[tokenizer_special_token]]})
 
     return config
+
+
+
+def get_compute_metrics_fn(eval_metrics: list[TrajMetric] = []):
+    """Returns a Python function that will be used by a Hugging Face Trainer to compute the specified 
+    evaluation metrics (TrajMetric instances).
+
+    Args:
+        eval_metrics (list[TrajMetric], optional): List of TrajMetrics to be used for evaluating the model. Defaults to [].
+    """
+
+    # Define the Python function used to compute evaluation metrics
+    def compute_metrics(eval_pred: EvalPrediction):
+        """Returns a dictionary where the keys are the names of the TrajMetric instances,
+        and the values are the corresponding computed values.
+
+        Args:
+            eval_pred (EvalPrediction): Evaluation output, including the predicted logits and the true labels for each input sample.
+        """
+
+        dict_metrics = {}
+        for traj_metric in eval_metrics:
+            metric_name = traj_metric.get_name()
+            metric_result = traj_metric.compute(eval_pred)
+            dict_metrics[metric_name] = metric_result
+        return dict_metrics
+        
+    return compute_metrics
