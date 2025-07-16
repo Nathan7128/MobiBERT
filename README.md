@@ -9,7 +9,7 @@
 The MobiBERT library provides two main features/packages, included in the `mobiBERT` folder:  
 
 - <ins>**The Gradio User Interface:**</ins> A web application implemented in Python, allowing users to visualize trajectories from the T-Drive, Geolife and Gowalla datasets.  
-    🢂 This application is useful for getting a first overview of the trajectory data.
+    🢂 This application is useful for getting a first overview of the trajectory data.  
     🢂 It provides several tools to filter and select specific trajectories.  
 <br>    
 
