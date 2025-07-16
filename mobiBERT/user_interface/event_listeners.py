@@ -30,7 +30,7 @@ def reset_components(initial_data : pd.DataFrame) :
             gr.update(visible = False, value = 0)) # min_duration
 
 
-def switch_dataset(dataset_type : Literal["T-Drive", "Geolife"], datasets_dictionnary : dict[str, pd.DataFrame]) :
+def switch_dataset(dataset_type : Literal["T-Drive", "Geolife", "Gowalla"], datasets_dictionnary : dict[str, pd.DataFrame]) :
     # Instanciation of the dataframe according to the user's choice
     dataframe = datasets_dictionnary[dataset_type]
 
@@ -97,7 +97,7 @@ def filter_data(filtered_data : pd.DataFrame, date_type : Literal["Select weekda
 
 
 def display_map(final_data : pd.DataFrame, date_type : Literal["Select weekday(s)", "Select a precise date"],
-                dataset_type : Literal["T-Drive", "Geolife"]) :
+                dataset_type : Literal["T-Drive", "Geolife", "Gowalla"]) :
     map_visibility = (len(final_data)) > 0 and (not(date_type is None))
     map_figure = create_map(final_data, dataset_type)
 

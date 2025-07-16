@@ -109,6 +109,8 @@ class GowallaDataLoader(DataLoader):
 
             trajectories_df = self.__process_trajectories(trajectories_df)
 
+            trajectories_df["tid"] = trajectories_df["uid"]
+
             trajectories_df.to_parquet(dataframe_file_path)
 
     def __process_trajectories(self, trajectories_df) :

@@ -4,7 +4,7 @@ import gradio as gr
 import pandas as pd
 
 # Importing functions from the "generic_functions.py" module
-from generic_functions import import_tdrive, import_geolife, min_date_2000
+from generic_functions import import_tdrive, import_geolife, import_gowalla, min_date_2000
 
 # Importing functions from the "event_listeners.py" module
 from event_listeners import switch_dataset, reset_components, update_user_ids, change_date_type, filter_data, display_map
@@ -15,7 +15,8 @@ with gr.Blocks() as demo :
 # 1) Instanciation of State variables
 
     # Dictionnary that contains the initial dataframes
-    datasets_dictionnary = gr.State({"T-Drive" : import_tdrive(), "Geolife" : import_geolife()})
+    datasets_dictionnary = gr.State({"T-Drive" : import_tdrive(), "Geolife" : import_geolife(),
+                                     "Gowalla" : import_gowalla()})
     # Dataframe that contains all the initial data from the selected dataset
     initial_data = gr.State(pd.DataFrame())
     # Dataframe that contains the data filtered by the selected user ids
@@ -99,4 +100,4 @@ with gr.Blocks() as demo :
     final_data.change(fn = display_map, inputs = [final_data, date_type, dataset_type], outputs = trajectories_map)
 
     
-demo.launch()
+demo.launch(inbrowser=True)
