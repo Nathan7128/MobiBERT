@@ -22,104 +22,100 @@ This Pipeline is split into 3 main steps:
 <br><br>
 
 
-
 # Prerequisites
 
 ### Trajectory datasets
 
-To get trajectory data and train the DL models, you must download the 3 following open-sources datasets :
+To get trajectory data used by the Gradio UI and the DL models, you must download the following three open-source datasets:
 - [T-Drive](https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/)
-- [Geolife]()
-- [Gowalla]()
+- [Geolife](https://www.microsoft.com/en-us/download/details.aspx?id=52367)
+- [Gowalla](https://snap.stanford.edu/data/loc-gowalla_totalCheckins.txt.gz)
 
 > [!NOTE]
-> Click on the dataset's names to go to the downloading page.
+> Click on the dataset names to go to their download pages.
 
-### Cuda
+Once downloaded, place them into the datasets storage folder: `mobiBERT/data/data_store/local_data`
+
+
+### CUDA
+
+Since you will be using the **Transformers** library from Hugging Face to develop your DL models, you must have **CUDA** installed on your PC.  
+Please install the [CUDA Toolkit 11.8](https://developer.nvidia.com/cuda-11-8-0-download-archive).  
+
 
 ### Docker
 
-### 
+The easiest way to run the Gradio UI is using Docker Compose.  
+Then, please install [Docker](https://docs.docker.com/desktop/setup/install/windows-install/) on your PC.
 
-## Gradio User Interface : Trajectory Visualization
+<br><br>
 
-We developded a Python (Gradio) web application to visualize data trajectories on a Plotly map.  
-The trajectories are sourced from both the Geolife and T-Drive datasets.
+# Getting Started
 
-### 1) Data Specification
+<br>
 
-This app is highly automated and takes care of data importing.  
-The only required action is to put the ".zip" files of the **T-Drive and Geolife dataset** into the following directory :  
-"geo_stage2025/data/data_store/local_data/".
+*<p style="text-align:center;">How to use the two features (Gradio UI and Model Pipeline) of our library?</p>*
 
-This ".zip" files can be downloaded here :  
-[T-Drive Dataset](https://www.microsoft.com/en-us/research/publication/t-drive-trajectory-data-sample/).
-[Geolife Dataset](https://www.microsoft.com/en-us/research/publication/geolife-gps-trajectory-dataset-user-guide/)  
+<br>
 
-### 2) Docker container
+## Gradio User Interface - Trajectory Visualization
 
-To use the Gradio app without modifying the code, you can use Docker and build our Docker image :
+![](assets/images/gradio_ui_screenshot.png)
 
-1) Open a terminal (e.g., in VS Code) and navigate to the root of the repository.
-2) Build the Docker image : "docker build -t gradio-app ."
-3) Run the container : "docker run -p 7860:7860 gradio-app"
-4) Go to this adress : http://localhost:7860
+This web application is implemented in Python using the Gradio library.  
 
-### 3) App specification
-
-The goal of this app is to take a snapshot of trajectory data.  
-The main element of this user interface is the Plotly map, which contains trajectories from the Geolife and T-Drive datasets.  
-
-The user can filter these trajectories using several Gradio components :  
+The user can filter the trajectories using several Gradio components:  
 - Choose the dataset of trajectories
 - Select a list of users
-- Choose to study trajectories that occured on specific weekdays or a precise date  
+- Filter by date, using either weekdays or a specific date:
 -> For weekdays, the user can select one or more days (e.g., Monday, Saturday, etc.)  
--> For a precise date, the user can pick a day on a calendar and specify an interval of days to study after this date.  
-For instance, if the user selects January 1, 2025, and chooses a 15-day interval, then the filtered trajectories will correspond to those that occured between January 1, 2025 and January 16, 2025.
-- Filter trajectories based on a minimum number of locations (trajectories must include at least a certain number of positions)
-- Select the trajectories that lasted at least **n** minutes.
-=======
-# [Name of the libabry]
+-> For a specific date, the user can pick a day on a calendar and specify the number of days to include after that date.
+For instance, if the user selects January 1, 2025, and sets a 15-day interval, the filtered trajectories will correspond to those that occured between January 1 and January 16, 2025.
+- Filter by minimum number of locations (i.e., trajectories must include at least a certain number of recorded positions)
+- Select trajectories that lasted at least n minutes
 
-## About the project
+<br>
 
-[Name of the libabry] is a Python library for the application of Machine Learning on trajectory data.
+<ins>You have two possible ways to use this application:</ins>
 
-[paragraph to introduce the principles and benefits of the application of Deep Learning for trajectory data processing]
+### User Mode
+If you only want to use the application without modifying the code, you can run it using Docker Compose:
 
-**Thanks to this library, you are able to:**
-- Visualize trajectory from open-source datasets (Geolife, T-Drive, Gowalla, etc.) using the Gradio User Interface package
+1) Open a terminal and navigate to the root of the project.
+2) Run the Docker container:
+    ```bash
+    docker compose up
+    ```
+3) Open your browser and go the following address: [localhost](http://localhost:7860)
 
-[App screenshot]
 
-- Create and use Deep Learning models based on BERT architecture, and aiming to process trajectory data
+### Developer Mode
+You can also modify the Python code of this Gradio UI, which is located in the `mobiBERT/user_interface` package.  
+To do this, you must install the Python libraries required to run the application:  
+1) Open a terminal and navigate to the root of the project.
+2) Create a Python virtual environment for this project:
+    ```bash
+    python venv env
+    ```
+3) Activate the virtual environment
+    ```bash
+    .\env\Scripts\activate
+    ```
+4) Install the required libraries listed in the `mobiBERT/user_interface/requirements.txt` file:
+    ```bash
+    pip install -r mobiBERT\user_interface\requirements.txt
+    ```
+5) Once you are ready to start developing the app, run it manually from the root using the following command:  
+    ```bash
+    gradio .\mobiBERT\user_interface\UI.py
+    ```
+6) Open your browser and go the following address: [localhost](http://localhost:7860)
 
-### The Gradio User Interface
+<br>
 
-### The model pipeline (Pipeline package)
-
-## Getting started
-
-### Prerequisites
-
-### Installation
-
-## Usage
-
-### Gradio User Interface ("user_interface" package)
-
-### Model pipeline ("pipeline" package)
+## Model pipeline ("pipeline" package)
 
 Since the pipeline of our models is divided into 3 main parts: Model datasets, Tokenization and Model training, we have seperated the "pipeline" package into 3 subparts:
 - "hf_traj_datasets": Customized Hugging Face datasets "HuggingFaceTrajDataset", adapted for trajectory data and that aim to be used by BERT-like models
 - "traj_tokenizers": Re-implementation of the Hugging Face tokenizers "TrajTokenizer" in order to tokenize the trajectory datasets (HuggingFaceTrajDataset).
 We assume that the trajectories of these HuggingFaceTrajDataset have previously been transformer into text sequences using 
-
-
-
-
-1) Présentation de l'app (courte phrase)
-2) Getting started : Télechargement des datasets, outils requis (docker, cuda, etc.)
-3) Utilisation de l'application
-4) Utilisation de la pipeline des modèles
