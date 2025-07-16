@@ -100,7 +100,7 @@ To do this, you must install the Python libraries required to run the applicatio
 1) Open a terminal and navigate to the root of the project.
 2) Create a Python virtual environment for this project:
     ```bash
-    python venv env
+    python -m venv env
     ```
 3) Activate the virtual environment
     ```bash
