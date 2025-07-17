@@ -24,6 +24,11 @@ This Pipeline is split into 3 main steps:
 > [!NOTE]
 > The `data` package is for internal use only and should not be used directly by library users.
 
+> [!TIP]
+> Here is a diagram of the library's structure to help you better understand how the project works:
+
+![](assets/images/graph_deps.png)
+
 <br><br>
 
 
@@ -118,9 +123,209 @@ To do this, you must install the Python libraries required to run the applicatio
 
 <br>
 
-## Model pipeline ("pipeline" package)
+## Model Pipeline (`pipeline` package)
 
-Since the pipeline of our models is divided into 3 main parts: Model datasets, Tokenization and Model training, we have seperated the "pipeline" package into 3 subparts:
-- "hf_traj_datasets": Customized Hugging Face datasets "HuggingFaceTrajDataset", adapted for trajectory data and that aim to be used by BERT-like models
-- "traj_tokenizers": Re-implementation of the Hugging Face tokenizers "TrajTokenizer" in order to tokenize the trajectory datasets (HuggingFaceTrajDataset).
-We assume that the trajectories of these HuggingFaceTrajDataset have previously been transformer into text sequences using 
+### Introduction
+
+This package implements the full pipeline of BERT-like models applied to trajectory data.  
+The pipeline is divided into three main steps, corresponding to three Python sub-packages:
+
+1. `hf_traj_datasets:` The datasets used to train the tokenizers and models  
+2. `traj_tokenizers:` The tokenizers used to preprocess the datasets  
+3. `traj_models:` The deep learning models to be pre-trained ([Masked Language Modeling](https://huggingface.co/docs/transformers/tasks/masked_language_modeling)) and fine-tuned ([Trajectory User Linking](https://arxiv.org/pdf/2212.07081))
+
+To implement these tools, we extend Hugging Face by wrapping and customizing the following libraries:  
+[Datasets](https://huggingface.co/docs/datasets), [Tokenizers](https://huggingface.co/docs/tokenizers), and [Transformers](https://huggingface.co/docs/transformers).
+
+<ins>The key point to remember</ins> is that each **HuggingFaceTrajDataset**, **TrajTokenizer**, and **TrajModel** instance holds a reference to its Hugging Face counterpart — namely, a  
+[**Dataset**](https://huggingface.co/docs/datasets/v4.0.0/en/package_reference/main_classes#datasets.Dataset),  
+[**PreTrainedTokenizerBase**](https://huggingface.co/docs/transformers/v4.53.2/en/internal/tokenization_utils#transformers.PreTrainedTokenizerBase), or  
+[**PreTrainedModel**](https://huggingface.co/docs/transformers/v4.53.2/en/main_classes/model#transformers.PreTrainedModel).
+
+---
+
+### Pipeline Example
+
+In this section, we walk you through an example that demonstrates how to use the pipeline step by step.
+
+> [!NOTE]
+> This example doesn't showcase all available features.  
+For more insight into how the pipeline works — such as class implementation details or step justifications — please refer to the module and class documentation.
+
+> [!NOTE]
+> In this example, we train a RoBERTa model using a tokenizer trained on the Geolife dataset.  
+The model is pre-trained on Geolife and fine-tuned using the Gowalla dataset.
+
+---
+
+#### 1) Dataset Creation
+
+We start by using the Geolife dataset to train the tokenizer.
+
+> [!NOTE] 
+> Since we use Transformer-based models, we apply a sliding-window technique to all datasets.  
+For more details, see the documentation of the `hf_traj_datasets` package.
+
+
+1) Instantiate the Geolife and Gowalla HuggingFaceTrajDataset objects
+```python
+from pipeline.hf_traj_datasets.datasets import GeolifeGeoHashed, GowallaGeoHashed  
+
+geolife_geohashed = GeolifeGeoHashed()
+gowalla_geohashed = GowallaGeoHashed()
+```
+
+2) Save the datasets to your local disk (the creation process will be completed automatically)
+```python
+geolife_geohashed.save()
+gowalla_geohashed.save()
+```  
+---
+
+#### 2) Tokenizer creation and training
+
+1) Instantiate the TrajTokenizer
+
+```python
+from pipeline.traj_tokenizers.tokenizers import RobertaTrajTokenizer
+
+roberta_tokenizer = RobertaTrajTokenizer(
+    tokenizer_name="roberta_tokenizer_geolife_geohashed",
+    dataset=geolife_geohashed
+    )
+```
+
+2) Initialize the tokenizer with its parameters
+```python
+roberta_tokenizer.initialize(
+    vocab_size=52000, sequences_max_length=512
+    )
+```
+
+3) Train and save the tokenizer
+```python
+roberta_tokenizer.train()
+roberta_tokenizer.save()
+```  
+---
+
+
+#### 3) Model pre-training
+
+1) Instantiate the RoBERTa model to pre-train
+```python
+roberta_6AttBlocks = RobertaTrajPreTrained(
+    model_name="roberta_6AttBlocks", dataset=geolife_geohashed,
+    tokenizer=roberta_tokenizer
+    )
+```
+
+2) Configure the model's parameters
+```python
+roberta_6AttBlocks.config_model(
+    num_hidden_layers=6, num_attention_heads=12, hidden_size=768
+    )
+```
+
+3) Preprocess the dataset (i.e., tokenize it using the trained RoBERTa tokenizer)
+```python
+roberta_6AttBlocks.preprocess_data()
+```
+
+4) Set up the model training configuration
+```python
+roberta_6AttBlocks.config_training(nb_epochs=2, mlm_probability=0.15)
+```
+
+5) (Optional) Configure MLflow to track the model training
+```python
+roberta_6AttBlocks.config_mlflow(
+    params_to_log=roberta_6AttBlocks.get_model_params()
+    )
+```
+
+6) Train and save the model
+```python
+roberta_6AttBlocks.train()
+roberta_6AttBlocks.save()
+```
+
+#### 3) Model fine-tuning
+
+1) Instantiate the RoBERTa model for fine-tuning
+```python
+roberta_6AttBlocks_fine_tuned = RobertaTrajFineTuned(
+    model_name="roberta_6AttBlocks", dataset=gowalla_geohashed
+    )
+```
+
+2) Associate the previously pre-trained RoBERTa model with the model to fine-tune
+```python
+roberta_6AttBlocks_fine_tuned.config_model(
+    pre_trained_model=roberta_6AttBlocks
+    )
+```
+
+3) Preprocess the dataset and split it into training, evaluation, and test subsets
+```python
+roberta_6AttBlocks_fine_tuned.preprocess_data()
+
+roberta_6AttBlocks_fine_tuned.split_dataset(
+    train_size=0.6, eval_size=0.2, test_size=0.2
+    )
+```
+
+4) Define the evaluation metrics used during fine-tuning
+```python
+from pipeline.traj_models.traj_metrics import (TrajAccuracy, TrajF1, TrajPrecision, TrajRecall, TrajTop_K_Accuracy, TrajTop_K_F1)
+
+metric_list = [
+    TrajAccuracy(), TrajF1(), TrajPrecision(), TrajRecall(),
+    TrajTop_K_Accuracy(top_k_length=5), TrajTop_K_F1(top_k_length=5)
+    ]
+```
+
+5) Configure the training of the model
+```python
+roberta_6AttBlocks_fine_tuned.config_training(
+    eval_metrics=metric_list, nb_epochs=8, learning_rate=0.00002
+    )
+```
+
+6) (Optional) Configure MLflow to track the fine-tuning process
+```python
+roberta_6AttBlocks_fine_tuned.config_mlflow(
+    params_to_log=roberta_6AttBlocks_fine_tuned.get_model_params()
+    )
+```
+
+7) Train and save the fine-tuned model
+```python
+roberta_6AttBlocks_fine_tuned.train()
+roberta_6AttBlocks_fine_tuned.save()
+```
+
+8) Evaluate the model on the test set
+```python
+print(roberta_6AttBlocks_fine_tuned.evaluate(list_metrics=metric_list))
+```
+
+---
+
+> [!NOTE]
+If you have configured MLflow to track your model's training, you can access the MLflow user interface in your browser using the `traj_mlflow` module:  
+
+![](assets/images/mlflow_setup_screenshot.png)
+
+> [!IMPORTANT]
+> As you've seen, the datasets, tokenizer, and models are saved locally.
+This feature is designed to prevent users from having to recreate them every time.
+To reload a saved dataset, tokenizer, or model, use the `load_from_file()` method of the corresponding class.
+You can also list all saved instances of a specific type (dataset, tokenizer, or model) in your local data directory using the `get_saved_...()` method.  
+Here's an example:
+
+![](assets/images/load_from_file_screenshot.png)
+
+
+
+<!-- Mettre au début du README une spécification sur le traitement automatique des datasets avec un screenshot d'un example de trajectoire -->

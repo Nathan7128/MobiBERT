@@ -273,16 +273,16 @@ class TrajFineTunedModel(TrajModel):
         self._configured_tracker = "mlflow"
 
 
-    def evaluate(self, list_metrics: list[TrajMetric] = []):
+    def evaluate(self, eval_metrics: list[TrajMetric] = []):
         """Evaluates the model on the test dataset using a specified list of TrajMetrics.
 
         Args:
-            list_metrics (list[TrajMetric], optional): List of TrajMetrics to use for evaluating the model. Defaults to [].
+            eval_metrics (list[TrajMetric], optional): List of TrajMetrics to use for evaluating the model. Defaults to [].
         """
 
         if self._is_trained is False:
             raise ValueError("Error: You must train your model (using the 'train' method) before evaluating it!")
-        elif len(list_metrics) == 0:
+        elif len(eval_metrics) == 0:
             raise ValueError("Error: You must provide at least one TrajMetric to evaluate your model!")
         elif self._test_dataset is None:
             raise ValueError("Error: No test dataset is associated with this TrajFineTunedModel!\n"
@@ -294,7 +294,7 @@ class TrajFineTunedModel(TrajModel):
         eval_trainer = Trainer(model=self._model,
                                eval_dataset=self._test_dataset,
                                processing_class = self._tokenizer.get_hf_tokenizer(),
-                               compute_metrics = get_compute_metrics_fn(list_metrics),)
+                               compute_metrics = get_compute_metrics_fn(eval_metrics),)
         return eval_trainer.evaluate()
         
 
