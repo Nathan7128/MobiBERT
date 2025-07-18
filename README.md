@@ -1,7 +1,5 @@
 # <p style="text-align:center;">👋 **Welcome to the MobiBERT library!** 👋</p>
 
-[<img src="https://github.com/{{Nathan7128}}.png" width="60px;"/><br /><sub><ahref="https://github.com/{{Nathan7128}}">{{Nathan7128}}</a></sub>](https://github.com/{{Nathan7128}}/{{stage2025}}
-
 <br>
 
 **_MobiBERT_** is an ML library that enables the development of **Deep Learning models** to process **Trajectory Data**.  
