@@ -60,6 +60,26 @@ Then, please install [Docker](https://docs.docker.com/desktop/setup/install/wind
 
 <br><br>
 
+
+# Trajectory data specification
+
+As mentioned earlier, this library uses three trajectory datasets.  
+Since the raw data from these datasets comes in different formats, we implemented the `data` package to preprocess and convert it into a standard format.  
+
+As shown in the figure below, each point in a trajectory contains the following information:  
+- The ID of the user who generated the trajectory — `uid`  
+- The ID of the trajectory — `tid`  
+- The timestamp when the point was recorded — `ts`  
+- The latitude and longitude of the point — `latitude` and `longitude`
+
+![](assets/images/trajectory_df_screenshot.png)
+
+> [!NOTE]  
+> This preprocessing is automatically handled by both the Gradio user interface and the model pipeline, meaning you don’t have to do it manually.
+
+<br><br>
+
+
 # Getting Started
 
 <br>
@@ -121,9 +141,15 @@ To do this, you must install the Python libraries required to run the applicatio
     ```
 6) Open your browser and go the following address: [localhost](http://localhost:7860)
 
+> [!NOTE]
+> When you run the app for the first time, the trajectory data will be automatically preprocessed by the `data` package (see the [Trajectory Data Specification](#trajectory-data-specification) section).  
+As a result, it's normal if the first launch of the app take a bit more time...
+
+
+<br>
 <br>
 
-## Model Pipeline (`pipeline` package)
+## Model Pipeline
 
 ### Introduction
 
@@ -148,7 +174,7 @@ To implement these tools, we extend Hugging Face by wrapping and customizing the
 
 In this section, we walk you through an example that demonstrates how to use the pipeline step by step.
 
-> [!NOTE]
+> [!TIP]
 > This example doesn't showcase all available features.  
 For more insight into how the pipeline works — such as class implementation details or step justifications — please refer to the module and class documentation.
 
@@ -211,6 +237,11 @@ roberta_tokenizer.save()
 
 
 #### 3) Model pre-training
+
+> [!TIP]
+> Since tracking and saving model training is important, this library includes an integrated MLflow tracker.  
+This tracker allows you, among other things, to visualize evaluation curves (loss, metrics, GPU usage, etc.), model parameters, and more.  
+For additional details, refer to the `traj_mlflow` module in the `traj_models` package.
 
 1) Instantiate the RoBERTa model to pre-train
 ```python
@@ -325,7 +356,3 @@ You can also list all saved instances of a specific type (dataset, tokenizer, or
 Here's an example:
 
 ![](assets/images/load_from_file_screenshot.png)
-
-
-
-<!-- Mettre au début du README une spécification sur le traitement automatique des datasets avec un screenshot d'un example de trajectoire -->
