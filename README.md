@@ -357,3 +357,10 @@ Here's an example:
 
 ![](assets/images/load_from_file_screenshot.png)
 
+<br>
+<br>
+
+# Contributors
+
+This library was implemented by [Nathan Talbot](https://github.com/Nathan7128) as part of his Deep Learning internship at Université Laval from March to August 2025.  
+During this experience, [Nathan](https://github.com/Nathan7128) was supervised by [Youcef Korichi](https://github.com/yokor1), who also contributed to the project.
